@@ -66,8 +66,10 @@ async function usa(box) {
 export async function lidarSampler(box) {
   const km = Math.max((box.e - box.w) * 111.32 * Math.cos(box.s * Math.PI / 180), (box.n - box.s) * 110.54);
   if (km > 15) return null;
-  for (const [name, fn] of [["Canadian lidar", canada], ["US lidar", usa]]) {
-    try { const s = await fn(box); if (s && coverage(s, box) > 0.3) return { sampler: s, name }; } catch (err) { /* try the next source */ }
+  const lon = (box.w + box.e) / 2, lat = (box.s + box.n) / 2;
+  if (lon > -50 || lon < -180 || lat < 17) return null; // only North America has these lidar sets
+  for (const [name, credit, fn] of [["Canadian lidar", "Natural Resources Canada HRDEM lidar (Open Government Licence, Canada) where it covers the area, and Terrarium tiles elsewhere", canada], ["US lidar", "USGS 3D Elevation Program lidar where it covers the area, and Terrarium tiles elsewhere", usa]]) {
+    try { const s = await fn(box); if (s && coverage(s, box) > 0.3) return { sampler: s, name, credit }; } catch (err) { /* try the next source */ }
   }
   return null;
 }
