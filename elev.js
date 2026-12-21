@@ -68,7 +68,10 @@ export async function lidarSampler(box) {
   if (km > 15) return null;
   const lon = (box.w + box.e) / 2, lat = (box.s + box.n) / 2;
   if (lon > -50 || lon < -180 || lat < 17) return null; // only North America has these lidar sets
-  for (const [name, credit, fn] of [["Canadian lidar", "Natural Resources Canada HRDEM lidar (Open Government Licence, Canada) where it covers the area, and Terrarium tiles elsewhere", canada], ["US lidar", "USGS 3D Elevation Program lidar where it covers the area, and Terrarium tiles elsewhere", usa]]) {
+  // 3DEP also answers outside the US with coarser data, so only ask it for places south of the border
+  const inUS = (lat < 49 && lon < -95) || (lat < 45.3 && lon >= -95) || (lon < -141 && lat > 51) || lat < 25;
+  for (const [name, credit, fn] of [["Natural Resources Canada HRDEM", "Natural Resources Canada HRDEM lidar (Open Government Licence, Canada) where it covers the area, and Terrarium tiles elsewhere", canada], ["USGS 3DEP", "USGS 3D Elevation Program lidar where it covers the area, and Terrarium tiles elsewhere", usa]]) {
+    if (fn === usa && !inUS) continue;
     try { const s = await fn(box); if (s && coverage(s, box) > 0.3) return { sampler: s, name, credit }; } catch (err) { /* try the next source */ }
   }
   return null;

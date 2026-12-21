@@ -160,8 +160,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { FontLoader } from "three/addons/loaders/FontLoader.js";
 import { TextGeometry } from "three/addons/geometries/TextGeometry.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import * as C from "./core.js?v=11";
-import { lidarSampler } from "./elev.js?v=11";
+import * as C from "./core.js?v=12";
+import { lidarSampler } from "./elev.js?v=12";
 {
 const $ = id => document.getElementById(id);
 const status = t => $("status").textContent = t;
@@ -386,7 +386,7 @@ async function makeModel() {
   $("stats").innerHTML = ""; const st = document.createElement("strong"); st.textContent = last.name; $("stats").append(st,
     ` viewed from the ${side} at ${P.widthMM} × ${(F.y0 + F.depth).toFixed(0)} × ${Math.max(...F.Z).toFixed(0)} mm and ${F.exag.toFixed(1)}× height, with ${feats.runs.length} runs, ${feats.lifts.length} lifts and elevation from ${cache.elev.name}`);
   $("elevcredit").textContent = cache.elev.credit || cache.elev.name;
-  const note = unrated ? ` ${unrated} runs have no rating yet, so you can rate them with Fix runs on a map.` : "";
+  const note = unrated ? (unrated === 1 ? " One run has no rating yet, so you can rate it with Fix runs on a map." : ` ${unrated} runs have no rating yet, so you can rate them with Fix runs on a map.`) : "";
   status((renderer ? "Your model is ready, so drag to turn it and download the 3MF when you like it." : "Your model is ready to download, although this browser can't show it in 3D.") + note);
   $("dl").disabled = false; $("edit").disabled = false;
 }
