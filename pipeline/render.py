@@ -35,13 +35,16 @@ sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 4.5; sun.angle = math.radi
 so = bpy.data.objects.new("sun", sun); sc.collection.objects.link(so)
 so.rotation_euler = (math.radians(62), 0, math.radians(-58))
 cam = bpy.data.cameras.new("cam"); co = bpy.data.objects.new("cam", cam); sc.collection.objects.link(co); sc.camera = co
-target = Vector((80, 85, 18))
+snow = bpy.data.objects.get("snow")
+bb = [snow.matrix_world @ Vector(c) for c in snow.bound_box]
+W = max(v.x for v in bb); D = max(v.y for v in bb); Ht = max(v.z for v in bb)
+target = Vector((W / 2, D * 0.5, Ht * 0.3))
 def shoot(name, loc, lens=60, tgt=target):
     co.location = Vector(loc); cam.lens = lens
     d = tgt - co.location; co.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
     sc.render.filepath = os.path.join(out, f"{prefix}_{name}.png"); bpy.ops.render.render(write_still=True)
 cam.dof.use_dof = False
-if "hero" in views: shoot("hero", (-70, -175, 165), 50)
+if "hero" in views: shoot("hero", (W / 2 - W * 1.02, -D * 1.05, D * 1.0), 50)
 if "top" in views:
-    cam.type = "ORTHO"; cam.ortho_scale = 180; shoot("top", (80, 84, 400), tgt=Vector((80, 84, 0))); cam.type = "PERSP"
-if "low" in views: shoot("low", (40, -120, 40), 40, Vector((95, 110, 30)))
+    cam.type = "ORTHO"; cam.ortho_scale = max(W * 1.5, D) * 1.06; shoot("top", (W / 2, D / 2, 400), tgt=Vector((W / 2, D / 2, 0))); cam.type = "PERSP"
+if "low" in views: shoot("low", (W * 0.75, -D * 0.35, Ht * 0.55), 32, Vector((W * 0.45, D * 0.6, Ht * 0.45)))

@@ -9,8 +9,8 @@ export const PARTS = [
 ];
 export const DIFF = { novice: "green", easy: "green", intermediate: "blue", advanced: "black", expert: "black", freeride: "black", extreme: "black" };
 
-export const DEFAULTS = { widthMM: 160, exag: 1.3, baseMM: 4, plinthMM: 13, plinthH: 6, gridMM: 0.5, smoothM: 35,
-  runW: 1.3, runH: 0.6, liftW: 0.7, liftH: 0.9, front: "W" };
+export const DEFAULTS = { widthMM: 140, exag: 1.3, baseMM: 4, plinthMM: 13, plinthH: 6, gridMM: 0.5, smoothM: 35,
+  runW: 1.0, runH: 0.6, liftW: 0.6, liftH: 0.9, front: "W" };
 
 // ---------- geography ----------
 export function lonLatToPx(lon, lat, z) {
@@ -241,7 +241,11 @@ export function parseOverpass(json) {
       if (!g || g.length < 2) continue;
       const pts = g.map(p => [p.lon, p.lat]);
       if (t.aerialway) lifts.push(pts);
-      else if (t["piste:type"] === "downhill") runs.push({ diff: t["piste:difficulty"] || "intermediate", pts, name: t.name || "" });
+      else if (t["piste:type"] === "downhill") {
+        const closed = g[0].lat === g[g.length - 1].lat && g[0].lon === g[g.length - 1].lon;
+        if (closed && t.area !== "no") continue; // ski-area and glade outlines clutter the print
+        runs.push({ diff: t["piste:difficulty"] || "intermediate", pts, name: t.name || "" });
+      }
     }
   }
   return { runs, lifts };
