@@ -53,6 +53,17 @@ export function mosaicSampler(m) {
     return d[j * W + i] * (1 - fx) * (1 - fy) + d[j * W + i + 1] * fx * (1 - fy) + d[(j + 1) * W + i] * (1 - fx) * fy + d[(j + 1) * W + i + 1] * fx * fy;
   };
 }
+function median(a, nx, ny, r) { // square median filter: drops small bumps and pits, keeps slopes and ridges
+  if (r < 1) return a;
+  const out = new Float32Array(a.length), win = new Float32Array((2 * r + 1) ** 2);
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+    let n = 0;
+    for (let j = -r; j <= r; j++) { const yy = Math.min(Math.max(y + j, 0), ny - 1) * nx;
+      for (let i = -r; i <= r; i++) win[n++] = a[yy + Math.min(Math.max(x + i, 0), nx - 1)]; }
+    const w = win.subarray(0, n).sort(); out[y * nx + x] = w[n >> 1];
+  }
+  return out;
+}
 function blur(a, nx, ny, r) { // separable box blur x3 ~ gaussian
   if (r < 1) return a;
   let src = Float32Array.from(a), tmp = new Float32Array(a.length);
@@ -103,6 +114,8 @@ export function makeFrame(bbox, elevAtLocal, P) {
   const lvl = P.smoothLevel ?? 1;
   const smoothM = P.smoothM === "auto" ? Math.max(2 * (P.srcResM || 30), V.uw / 250) * lvl : P.smoothM;
   const sigmaCells = Math.max(smoothM * s / P.gridMM, 3 * lvl);
+  // median passes first remove the little bumps and divots (pits, mounds, cut banks) that a blur only spreads out
+  const mr = Math.round(4 * lvl); g = median(median(g, nx, ny, mr), nx, ny, mr);
   g = blur(g, nx, ny, Math.max(1, Math.round(sigmaCells / 1.2)));
   let lo = Infinity, hi = -Infinity; for (const v of g) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
   // auto height boost: small hills get more lift so the relief reads, big mountains stay near true shape
