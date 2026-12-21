@@ -1,5 +1,5 @@
 import sys, time, json, numpy as np, os
-sys.path.insert(0, "src")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dem, build
 from build import Params
 bb = (50.936, -118.170, 50.994, -118.064)

@@ -1,14 +1,13 @@
-// Fall Line core: heightmap + ski runs/lifts -> multicolour printable meshes -> 3MF.
-// Pure functions, no DOM, so they run in the browser and in Node tests.
+// Heightmap + runs/lifts -> coloured meshes -> 3MF. No DOM, so Node tests can import it.
 
-export const PARTS = [ // print order; AMS slots are given in this order to the colours a model uses
+export const PARTS = [ // slot order
   { key: "snow", colour: "#F2F1EC", label: "White", use: "snow" },
   { key: "green", colour: "#1E9E4A", label: "Green" },
   { key: "blue", colour: "#1565C0", label: "Blue" },
   { key: "red", colour: "#D3302F", label: "Red" },
   { key: "black", colour: "#161616", label: "Black" },
 ];
-// Trail rating schemes: OSM piste:difficulty -> print colour, plus legend symbols
+// piste:difficulty -> colour, and legend symbols
 export const SCHEMES = {
   na: { name: "North America",
     diff: { novice: "green", easy: "green", intermediate: "blue", advanced: "black", expert: "black", freeride: "black", extreme: "black" },
@@ -23,7 +22,6 @@ export const DIFF = SCHEMES.na.diff;
 export const DEFAULTS = { widthMM: 140, exag: "auto", baseMM: 4, plinthMM: 13, plinthH: 6, gridMM: 0.5, smoothM: "auto",
   runW: 1.0, runH: 0.6, liftW: 0.6, liftH: 0.9, front: "W", tiltDeg: 0, tiltFrontH: 3 };
 
-// ---------- geography ----------
 export function lonLatToPx(lon, lat, z) {
   const n = 256 * 2 ** z, r = lat * Math.PI / 180;
   return [(lon + 180) / 360 * n, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n];
@@ -43,7 +41,6 @@ export function localMetres(b) { // lon/lat -> metres from SW corner
   return { w: (b.e - b.w) * k, h: (b.n - b.s) * 110540, f: (lon, lat) => [(lon - b.w) * k, (lat - b.s) * 110540] };
 }
 
-// ---------- heightmap ----------
 // mosaic: {data: Float32Array, W, H, tx0, ty0, z}; returns sampler(lon,lat) in metres
 export function mosaicSampler(m) {
   return (lon, lat) => {
@@ -53,7 +50,7 @@ export function mosaicSampler(m) {
     return d[j * W + i] * (1 - fx) * (1 - fy) + d[j * W + i + 1] * fx * (1 - fy) + d[(j + 1) * W + i] * (1 - fx) * fy + d[(j + 1) * W + i + 1] * fx * fy;
   };
 }
-function median(a, nx, ny, r) { // square median filter: drops small bumps and pits, keeps slopes and ridges
+function median(a, nx, ny, r) {
   if (r < 1) return a;
   const out = new Float32Array(a.length), win = new Float32Array((2 * r + 1) ** 2);
   for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
@@ -64,7 +61,7 @@ function median(a, nx, ny, r) { // square median filter: drops small bumps and p
   }
   return out;
 }
-function blur(a, nx, ny, r) { // separable box blur x3 ~ gaussian
+function blur(a, nx, ny, r) { // 3x box blur
   if (r < 1) return a;
   let src = Float32Array.from(a), tmp = new Float32Array(a.length);
   for (let pass = 0; pass < 3; pass++) {
@@ -83,7 +80,6 @@ function blur(a, nx, ny, r) { // separable box blur x3 ~ gaussian
 export function autoExag(reliefMM, widthMM) {
   return Math.round(Math.min(3.5, Math.max(1.3, 0.33 * widthMM / Math.max(reliefMM, 0.1))) * 10) / 10;
 }
-// Box around the runs and lifts, padded, so the print is filled by the ski area
 export function fitBox(features, padFrac = 0.12, minPadM = 250) {
   let s = 90, w = 180, n = -90, e = -180;
   for (const line of [...features.runs.map(r => r.pts), ...features.lifts]) for (const [lon, lat] of line) { s = Math.min(s, lat); n = Math.max(n, lat); w = Math.min(w, lon); e = Math.max(e, lon); }
@@ -92,7 +88,7 @@ export function fitBox(features, padFrac = 0.12, minPadM = 250) {
   const pl = Math.max((n - s) * padFrac, minPadM / 110540), pw = Math.max((e - w) * padFrac, minPadM / k);
   return { s: s - pl, w: w - pw, n: n + pl, e: e + pw };
 }
-// View frame: u to the right, v away from the viewer, for the chosen front side.
+// u = right, v = away from viewer
 function viewFrame(front, wm, hm) {
   if (front === "S") return { uw: wm, vh: hm, fwd: (x, y) => [x, y], inv: (u, v) => [u, v] };
   if (front === "W") return { uw: hm, vh: wm, fwd: (x, y) => [hm - y, x], inv: (u, v) => [v, hm - u] };
@@ -100,7 +96,6 @@ function viewFrame(front, wm, hm) {
   return { uw: hm, vh: wm, fwd: (x, y) => [y, wm - x], inv: (u, v) => [wm - v, u] }; // E
 }
 
-// elevAtLocal(xm, ym) -> metres. Returns a model frame used by everything else.
 export function makeFrame(bbox, elevAtLocal, P) {
   const L = localMetres(bbox), V = viewFrame(P.front, L.w, L.h);
   const s = P.widthMM / V.uw, depth = V.vh * s;
@@ -109,16 +104,13 @@ export function makeFrame(bbox, elevAtLocal, P) {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const [x, y] = V.inv(i / (nx - 1) * V.uw, j / (ny - 1) * V.vh); g[j * nx + i] = elevAtLocal(x, y);
   }
-  // Smoothing: wide enough to hide the elevation source's steps and noise, and at least about 1 mm on the
-  // print at the Smooth setting, because the height boost makes small bumps stand out.
   const lvl = P.smoothLevel ?? 1;
   const smoothM = P.smoothM === "auto" ? Math.max(2 * (P.srcResM || 30), V.uw / 250) * lvl : P.smoothM;
   const sigmaCells = Math.max(smoothM * s / P.gridMM, 3 * lvl);
-  // median passes first remove the little bumps and divots (pits, mounds, cut banks) that a blur only spreads out
+  // median removes pits and bumps, blur smooths what is left
   const mr = Math.round(4 * lvl); g = median(median(g, nx, ny, mr), nx, ny, mr);
   g = blur(g, nx, ny, Math.max(1, Math.round(sigmaCells / 1.2)));
   let lo = Infinity, hi = -Infinity; for (const v of g) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
-  // auto height boost: small hills get more lift so the relief reads, big mountains stay near true shape
   const exag = P.exag === "auto" ? autoExag((hi - lo) * s, P.widthMM) : P.exag;
   const Z = g.map(v => P.baseMM + (v - lo) * s * exag);
   const y0 = P.plinthMM, gx = P.widthMM / (nx - 1), gy = depth / (ny - 1);
@@ -131,23 +123,20 @@ export function makeFrame(bbox, elevAtLocal, P) {
   return { P, nx, ny, Z, gx, gy, y0, depth, s, zAt, toMM, minM: lo, maxM: hi, exag, scale: Math.round(1000 / s) };
 }
 
-// ---------- meshes ----------
 class MeshB { constructor() { this.p = []; this.i = []; }
   v(x, y, z) { this.p.push(x, y, z); return this.p.length / 3 - 1; }
   t(a, b, c) { this.i.push(a, b, c); }
   q(a, b, c, d) { this.t(a, b, c); this.t(a, c, d); }
   append(m) { const o = this.p.length / 3; for (const x of m.p) this.p.push(x); for (const k of m.i) this.i.push(k + o); return this; }
 }
-// Front strip tilted up like a nameplate: its top is a slope rising toward the terrain at tiltDeg.
-// Returns a function that moves a point placed on the flat strip (top at z = plinthH) onto the slope,
-// keeping sizes along the slope so the title and legend are not stretched.
+// maps a point on the flat strip onto the tilted strip, keeping lengths along the slope
 export function stripTilt(F) {
   const P = F.P, a = (P.tiltDeg || 0) * Math.PI / 180;
   if (!a) return null;
   const yc = F.y0 / 2, f = P.tiltFrontH, c = Math.cos(a), sn = Math.sin(a), zc = f + yc * Math.tan(a);
   return (x, y, z) => { const h = z - P.plinthH, d = y - yc; return [x, yc + d * c - h * sn, zc + d * sn + h * c]; };
 }
-function stripBlock(F) { // the front strip as a solid: a flat box, or a wedge when tilted
+function stripBlock(F) {
   const P = F.P, W = (F.nx - 1) * F.gx, a = (P.tiltDeg || 0) * Math.PI / 180;
   const m = box(0, 0, 0, W, F.y0, P.plinthH);
   if (a) for (let k = 2; k < m.p.length; k += 3) if (m.p[k] > 0) m.p[k] = P.tiltFrontH + m.p[k - 1] * Math.tan(a);
@@ -185,12 +174,11 @@ function resample(pts, step) {
   return out;
 }
 function inside(F, x, y, pad) { return x > pad && x < F.P.widthMM - pad && y > F.y0 + pad && y < F.y0 + F.depth - pad; }
-function clipRuns(F, pts, pad) { // split a polyline where it leaves the model
+function clipRuns(F, pts, pad) {
   const segs = []; let cur = [];
   for (const p of pts) { if (inside(F, p[0], p[1], pad)) cur.push(p); else { if (cur.length > 1) segs.push(cur); cur = []; } }
   if (cur.length > 1) segs.push(cur); return segs;
 }
-// Closed prism that follows a polyline and drapes on the terrain.
 export function ribbon(F, ptsMM, w, h, out = new MeshB()) {
   for (const seg of clipRuns(F, resample(ptsMM, 0.4), w)) {
     const n = seg.length; if (n < 2) continue;
@@ -222,7 +210,7 @@ export function dashes(pts, dash = 2.2, gap = 1.1) {
   }
   if (on && cur.length > 1) out.push(cur); return out;
 }
-// Flat raised shape on the plinth from a list of 2-D outer rings (convex or star-shaped around its mean)
+// rings must be star-shaped around their mean
 export function flatShape(rings, z0, z1, out = new MeshB()) {
   for (const ring of rings) {
     const n = ring.length, b = out.p.length / 3, cx = ring.reduce((s, p) => s + p[0], 0) / n, cy = ring.reduce((s, p) => s + p[1], 0) / n;
@@ -262,7 +250,7 @@ export function buildModel(F, features, opts = {}) {
     const used = new Set(runs.map(col));
     const items = S.legend.filter(([c]) => opts.scheme !== "eu" || used.has(c)).reverse();
     for (const [c, shape] of items) { flatShape(symbols[shape](shape === "double" ? x - 1.6 : x, yc, 2.2), z0, z1, strip[c]); x -= shape === "double" ? 13 : 10; }
-    if (liftC !== "none") { // a short dashed bar for lifts
+    if (liftC !== "none") {
       for (let k = 0; k < 3; k++) flatShape([[[x - 4 + k * 3, yc - 0.5], [x - 2 + k * 3, yc - 0.5], [x - 2 + k * 3, yc + 0.5], [x - 4 + k * 3, yc + 0.5]]], z0, z1, strip[liftC]);
     }
   }
@@ -274,11 +262,10 @@ export function buildModel(F, features, opts = {}) {
   }
   return parts;
 }
-export function slotsFor(parts) { // [{key, slot, colour, label}] for the colours this model uses
+export function slotsFor(parts) {
   return PARTS.filter(p => parts[p.key] && parts[p.key].i.length).map((p, n) => ({ ...p, slot: n + 1 }));
 }
 
-// ---------- 3MF ----------
 export function model3mfXml(parts, name = "Fall Line model") {
   const used = slotsFor(parts), keys = used.map(p => p.key);
   const f = x => (Math.round(x * 1000) / 1000).toString();
@@ -301,7 +288,6 @@ export function model3mfXml(parts, name = "Fall Line model") {
   };
 }
 
-// ---------- OpenStreetMap ----------
 export function overpassQuery(b) {
   const bb = `${b.s},${b.w},${b.n},${b.e}`;
   return `[out:json][timeout:60];(way["piste:type"="downhill"](${bb});relation["piste:type"="downhill"](${bb});way["aerialway"]["aerialway"!~"zip_line|goods|pylon|station"](${bb}););out geom;`;
@@ -317,7 +303,7 @@ export function parseOverpass(json) {
       if (t.aerialway) lifts.push(pts);
       else if (t["piste:type"] === "downhill") {
         const closed = g[0].lat === g[g.length - 1].lat && g[0].lon === g[g.length - 1].lon;
-        if (closed && t.area !== "no") return; // ski-area and glade outlines clutter the print
+        if (closed && t.area !== "no") return; // skip area outlines
         runs.push({ diff: t["piste:difficulty"] || "unrated", pts, name: t.name || "", id: (e.type === "way" ? "w" : "r") + e.id + (e.type === "way" ? "" : "_" + gi) });
       }
     });

@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fall Line: 3D ski map maker</title>
 <meta name="description" content="Turn any ski resort into a multicolour 3D print, with every run raised in its trail rating colour.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2316191d'/%3E%3Cpath d='M4 25 13 9l5 8 3-4 7 12z' fill='%23fff'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:title" content="Fall Line: 3D ski map maker">
+<meta property="og:description" content="Turn any ski resort into a multicolour 3D print, with every run raised in its trail rating colour.">
+<meta property="og:image" content="https://ethan-r-simpson.github.io/slsjsfd-qi6/assets/revelstoke.webp">
+<meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
@@ -192,8 +198,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { FontLoader } from "three/addons/loaders/FontLoader.js";
 import { TextGeometry } from "three/addons/geometries/TextGeometry.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import * as C from "./core.js?v=15";
-import { lidarSampler } from "./elev.js?v=15";
+import * as C from "./core.js?v=16";
+import { lidarSampler } from "./elev.js?v=16";
 {
 const $ = id => document.getElementById(id);
 const status = t => { $("status").textContent = t; const p = $("pickstatus"); if (p) p.textContent = t; };
@@ -203,21 +209,19 @@ const PRESETS = [
 const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
 const TILE = (z, x, y) => `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${z}/${x}/${y}.png`;
 
-// segmented controls
 const segVal = id => $(id).querySelector("[aria-pressed=true]").dataset.v;
 const setSeg = (id, v) => $(id).querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
 for (const id of ["scheme", "liftc", "front", "legend", "frame", "exagmode", "smooth", "tilt"]) $(id).addEventListener("click", e => { if (e.target.dataset.v) { setSeg(id, e.target.dataset.v); showSlots(); $("exagrow").hidden = segVal("exagmode") === "auto"; } });
 
 const setBox = b => { $("bs").value = b[0]; $("bw").value = b[1]; $("bn").value = b[2]; $("be").value = b[3]; };
 const getBox = () => ({ s: +$("bs").value, w: +$("bw").value, n: +$("bn").value, e: +$("be").value });
-let preset = null; // saved runs for a demo resort, so it works when the map servers are busy
+let preset = null; // bundled demo data
 const usePreset = i => { const p = PRESETS[i]; setBox(p[1]); $("title").value = p[2]; setSeg("front", p[3]); preset = { box: p[1].join(), file: p[4], name: p[0] }; showPicked(p[0], "British Columbia, Canada, saved demo"); $("results").innerHTML = ""; };
 $("presets").innerHTML = PRESETS.map((p, i) => `<button data-i="${i}">${p[0]}</button>`).join(", ");
-$("presets").addEventListener("click", e => { if (PRESETS[e.target.dataset.i]) { usePreset(e.target.dataset.i); status(`${PRESETS[e.target.dataset.i][0]} is loaded, so you can build the model now.`); } });
+$("presets").addEventListener("click", e => { if (PRESETS[e.target.dataset.i]) { usePreset(e.target.dataset.i); status(`${PRESETS[e.target.dataset.i][0]} loaded.`); } });
 usePreset(0);
 $("exag").addEventListener("input", () => $("exagv").textContent = (+$("exag").value).toFixed(1) + "×");
 
-// filament list for the chosen ratings and lift colour (updated from the model after a build)
 function showSlots(used) {
   const S = C.SCHEMES[segVal("scheme")], lift = segVal("liftc");
   if (!used) {
@@ -229,7 +233,7 @@ function showSlots(used) {
     return a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0]; };
   $("slots").innerHTML = used.map(p => `<div class="slot"><span class="sw" style="background:${p.colour}"></span><span>Slot ${p.slot}: ${p.label.toLowerCase()} for ${what(p.key)}</span></div>`).join("");
   const w = $("warn"); w.hidden = used.length <= 4;
-  w.textContent = `This model uses ${used.length} colours and one AMS holds 4, so you can set lifts to black, add a second AMS or swap filament by hand.`;
+  w.textContent = `${used.length} colours. One AMS holds 4: set lifts to black, add a second AMS or swap a spool mid-print.`;
 }
 showSlots();
 
@@ -239,9 +243,9 @@ async function overpass(q) {
       if (r.ok) { const j = JSON.parse(await r.text()); if (!j.remark || (j.elements || []).length) return j; } }
     catch (err) { /* try the next server */ }
   }
-  throw new Error("The OpenStreetMap servers didn't answer, so please try again in a minute.");
+  throw new Error("OpenStreetMap didn't respond. Try again in a minute.");
 }
-// search the saved list of ski areas first, and ask OpenStreetMap only when the list has no match
+// local list first, Overpass as fallback
 let AREAS = null, typing;
 const country = cc => { try { return cc ? new Intl.DisplayNames(["en"], { type: "region" }).of(cc) : ""; } catch (err) { return cc; } };
 const fold = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -260,7 +264,7 @@ function pickArea(name, b, where) {
   const dl = Math.max((b[2] - b[0]) * .15, .004), dn = Math.max((b[3] - b[1]) * .15, .006);
   setBox([b[0] - dl, b[1] - dn, b[2] + dl, b[3] + dn].map(v => +v.toFixed(4)));
   $("title").value = name.split(/,| - /)[0].trim().toUpperCase(); $("results").innerHTML = ""; preset = null;
-  status(`${name} is selected, so you can build it now.`);
+  status(`${name} selected.`);
 }
 function showHits(hits) {
   $("results").innerHTML = ""; $("picked").hidden = hits.length > 0;
@@ -279,12 +283,11 @@ async function searchList(q) {
     .slice(0, 8).map(({ a }) => ({ name: a[0], box: [a[3], a[4], a[5], a[6]],
       where: `${[a[2], country(a[1])].filter(Boolean).join(", ")}, ${a[7]} runs`, label: a[0] }));
 }
-// last resort when every Overpass server is busy: read the area straight from the OpenStreetMap API
-// and shape it like an Overpass answer (ways and relations with their geometry)
+// fallback when Overpass is down: OSM API map call, reshaped like Overpass output
 async function osmMap(b) {
-  if ((b.n - b.s) * (b.e - b.w) > 0.25) throw new Error("The OpenStreetMap servers are busy and this area is too big for the backup server, so please try again in a minute.");
+  if ((b.n - b.s) * (b.e - b.w) > 0.25) throw new Error("OpenStreetMap is busy and this area is too large for the backup server. Try again in a minute.");
   const r = await fetch(`https://api.openstreetmap.org/api/0.6/map.json?bbox=${b.w},${b.s},${b.e},${b.n}`);
-  if (!r.ok) throw new Error("The OpenStreetMap servers didn't answer, so please try again in a minute.");
+  if (!r.ok) throw new Error("OpenStreetMap didn't respond. Try again in a minute.");
   const els = (await r.json()).elements || [], nodes = new Map(), ways = new Map(), out = [];
   for (const e of els) if (e.type === "node") nodes.set(e.id, { lat: e.lat, lon: e.lon });
   for (const e of els) if (e.type === "way") ways.set(e.id, { ...e, geometry: (e.nodes || []).map(n => nodes.get(n)).filter(Boolean) });
@@ -299,14 +302,14 @@ $("find").addEventListener("click", async () => {
   status("Searching the ski area list…"); $("results").innerHTML = "";
   try {
     const hits = await searchList(name);
-    if (hits.length) { showHits(hits); return status(hits.length === 1 ? "Found one ski area, so pick it to set the map area." : `Found ${hits.length} ski areas, so pick the one you want.`); }
-  } catch (err) { /* the list didn't load, so fall back to OpenStreetMap */ }
+    if (hits.length) { showHits(hits); return status(hits.length === 1 ? "1 match." : `${hits.length} matches.`); }
+  } catch (err) { /* list unavailable */ }
   status("Searching OpenStreetMap for ski areas…");
   try {
     const els = ((await overpass(C.resortSearchQuery(name))).elements || []).filter(e => e.bounds);
-    if (!els.length) return status("No mapped ski area has that name, so try a shorter spelling.");
+    if (!els.length) return status("No ski area found. Try a shorter name.");
     showHits(els.slice(0, 6).map(e => ({ name: e.tags.name, label: e.tags.name, box: [e.bounds.minlat, e.bounds.minlon, e.bounds.maxlat, e.bounds.maxlon] })));
-    status(`Found ${els.length} ski areas with that name, so pick the one you want.`);
+    status(`${els.length} matches.`);
   } catch (err) { status(err.message); }
 });
 $("q").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(async () => {
@@ -321,8 +324,8 @@ async function loadMosaic(b) {
   const jobs = []; let done = 0; const total = (t.tx1 - t.tx0 + 1) * (t.ty1 - t.ty0 + 1);
   for (let ty = t.ty0; ty <= t.ty1; ty++) for (let tx = t.tx0; tx <= t.tx1; tx++) jobs.push((async () => {
     let r;
-    try { r = await fetch(TILE(z, tx, ty)); } catch (err) { throw new Error("The elevation server didn't answer, so please try again in a minute."); }
-    if (!r.ok) throw new Error("The elevation server returned an error " + r.status + ", so please try again later.");
+    try { r = await fetch(TILE(z, tx, ty)); } catch (err) { throw new Error("Elevation server didn't respond. Try again in a minute."); }
+    if (!r.ok) throw new Error("Elevation server error " + r.status + ". Try again later.");
     const img = await createImageBitmap(await r.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
     cx.drawImage(img, 0, 0); const h = C.terrariumDecode(cx.getImageData(0, 0, 256, 256).data);
     const ox = (tx - t.tx0) * 256, oy = (ty - t.ty0) * 256;
@@ -351,7 +354,6 @@ async function textMesh(F, title, sub, legendW) {
   return out;
 }
 
-// viewer
 const canvas = $("view");
 let renderer = null, scene, camera, controls, group;
 try {
@@ -368,9 +370,9 @@ try {
   (function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
 } catch (err) { renderer = null; }
 function show(parts, F) {
-  if (!renderer) { // no 3D here, so swap the Revelstoke picture for a plain note about this model
+  if (!renderer) { // no WebGL
     $("poster").innerHTML = ""; const n = document.createElement("p"); n.className = "no3d";
-    n.textContent = "This browser can't show the 3D preview, but your model is built and ready to download."; $("poster").append(n); return; }
+    n.textContent = "No 3D preview in this browser. The model is built and ready to download."; $("poster").append(n); return; }
   $("poster").hidden = true; canvas.hidden = false; dispatchEvent(new Event("resize"));
   group.clear();
   for (const p of C.PARTS) {
@@ -382,7 +384,7 @@ function show(parts, F) {
   controls.target.set(W / 2, D / 2, 15); camera.position.set(W / 2 - W * .55, -D * .75, W * .9); controls.update();
 }
 
-let last = null, cache = null; // cache: the area's runs and elevation, so edits rebuild without reloading
+let last = null, cache = null;
 const EDITS_KEY = "fl-edits-v1";
 const loadEdits = () => { try { return JSON.parse(localStorage.getItem(EDITS_KEY)) || {}; } catch (e) { return {}; } };
 const saveEdits = all => { try { localStorage.setItem(EDITS_KEY, JSON.stringify(all)); } catch (e) { /* storage may be off */ } };
@@ -403,7 +405,7 @@ async function loadElevation(box) {
   const mos = await loadMosaic(box), base = C.mosaicSampler(mos);
   status("Checking for lidar elevation…");
   const lid = await lidarSampler(box);
-  // Terrarium's source data is about 30 m in most places, and finer zooms only repeat it in steps
+  // Terrarium source is ~30 m; finer zooms are upsampled
   const tileM = 156543 * Math.cos((box.s + box.n) / 2 * Math.PI / 180) / 2 ** mos.z, resM = Math.max(30, tileM);
   if (!lid) return { name: "Terrarium tiles", credit: "Terrarium tiles on AWS Open Data", resM, at: base };
   return { name: lid.name, credit: lid.credit, resM: lid.resM || 5, at: (lon, lat) => { const v = lid.sampler(lon, lat); return Number.isFinite(v) ? v : base(lon, lat); } };
@@ -413,7 +415,7 @@ async function makeModel() {
   const feats = withEdits(cache.feats, cache.key);
   if (!feats.runs.length) throw new Error("OpenStreetMap has no runs mapped in this area yet, so draw them on the map first.");
   const box = segVal("frame") === "fit" ? (C.fitBox(feats) || cache.area) : cache.area, bk = areaKey(box);
-  if (!cache.elev || cache.elevKey !== bk) { status(`Found ${feats.runs.length} runs and ${feats.lifts.length} lifts, and now loading elevation…`); cache.elev = await loadElevation(box); cache.elevKey = bk; }
+  if (!cache.elev || cache.elevKey !== bk) { status(`${feats.runs.length} runs, ${feats.lifts.length} lifts. Loading elevation…`); cache.elev = await loadElevation(box); cache.elevKey = bk; }
   const k = 111320 * Math.cos((box.s + box.n) / 2 * Math.PI / 180);
   const P = { ...C.DEFAULTS, widthMM: +$("width").value, exag: segVal("exagmode") === "auto" ? "auto" : +$("exag").value, front: segVal("front"), srcResM: cache.elev.resM || 30, smoothLevel: +segVal("smooth"), tiltDeg: +segVal("tilt") };
   status("Building the model now…"); await new Promise(r => setTimeout(r, 20));
@@ -430,15 +432,15 @@ async function makeModel() {
   $("stats").innerHTML = ""; const st = document.createElement("strong"); st.textContent = last.name; $("stats").append(st,
     ` viewed from the ${side} at ${P.widthMM} × ${(F.y0 + F.depth).toFixed(0)} × ${F.Z.reduce((a, z) => z > a ? z : a, 0).toFixed(0)} mm and ${F.exag.toFixed(1)}× height, with ${feats.runs.length} runs, ${feats.lifts.length} lifts and elevation from ${cache.elev.name}`);
   $("elevcredit").textContent = cache.elev.credit || cache.elev.name;
-  const note = unrated ? (unrated === 1 ? " One run has no rating yet, so you can rate it with Fix runs on a map." : ` ${unrated} runs have no rating yet, so you can rate them with Fix runs on a map.`) : "";
-  status((renderer ? "Your model is ready, so drag to turn it and download the 3MF when you like it." : "Your model is ready to download, although this browser can't show it in 3D.") + note);
+  const note = unrated ? (unrated === 1 ? " 1 run is unrated. Rate it in Fix runs on a map." : ` ${unrated} runs are unrated. Rate them in Fix runs on a map.`) : "";
+  status((renderer ? "Model ready. Drag to rotate." : "Model ready. No 3D preview in this browser.") + note);
   $("dl").disabled = false; $("edit").disabled = false;
 }
 
 $("buildnow").addEventListener("click", () => $("build").click());
 $("build").addEventListener("click", async () => {
-  const b = getBox(); if (!(b.n > b.s && b.e > b.w)) return status("The map area edges don't line up, so please check them.");
-  if ((b.n - b.s) * (b.e - b.w) > 0.06) return status("That area is too big, so keep it under about 25 km across.");
+  const b = getBox(); if (!(b.n > b.s && b.e > b.w)) return status("Check the map area: south must be below north, and west left of east.");
+  if ((b.n - b.s) * (b.e - b.w) > 0.06) return status("Area too large. Keep it under about 25 km across.");
   $("build").disabled = true; $("buildnow").disabled = true; $("dl").disabled = true; $("edit").disabled = true;
   try {
     const key = areaKey(b);
@@ -449,7 +451,7 @@ $("build").addEventListener("click", async () => {
   $("build").disabled = false; $("buildnow").disabled = false;
 });
 
-// ---------- run editor ----------
+// run editor
 const RATINGS = [["novice", "Beginner"], ["easy", "Easy"], ["intermediate", "Intermediate"], ["advanced", "Advanced"], ["expert", "Expert"]];
 const colourOf = d => { const c = C.SCHEMES[segVal("scheme")].diff[d]; return c ? C.PARTS.find(p => p.key === c).colour : "#8a97a3"; };
 let map = null, layers = null, sel = null, drawing = null;
@@ -466,7 +468,7 @@ function drawRuns() {
 function select(id) {
   sel = id; const added = (loadEdits()[cache.key] || { added: [] }).added.some(r => r.id === id);
   const run = withEdits(cache.feats, cache.key).runs.find(r => r.id === id);
-  $("edmsg").textContent = run ? run.diff === "unrated" ? `${run.name || "This run"} has no rating yet, so pick one.` : `${run.name || "This run"} is rated ${run.diff}, and you can change it here.` : "";
+  $("edmsg").textContent = run ? run.diff === "unrated" ? `${run.name || "This run"}: unrated.` : `${run.name || "This run"}: ${run.diff}.` : "";
   $("rate").hidden = false; $("del").hidden = !added; drawRuns();
 }
 function setRating(diff) {
@@ -483,7 +485,7 @@ $("edit").addEventListener("click", () => {
     map = L.map("map", { zoomControl: true });
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap contributors" }).addTo(map);
     layers = L.layerGroup().addTo(map);
-    map.on("click", ev => { if (drawing) { drawing.push([ev.latlng.lat, ev.latlng.lng]); $("finish").hidden = drawing.length < 2; drawRuns(); } else { sel = null; $("rate").hidden = true; $("del").hidden = true; $("edmsg").textContent = "Tap a run to rate it, or draw a run that's missing."; drawRuns(); } });
+    map.on("click", ev => { if (drawing) { drawing.push([ev.latlng.lat, ev.latlng.lng]); $("finish").hidden = drawing.length < 2; drawRuns(); } else { sel = null; $("rate").hidden = true; $("del").hidden = true; $("edmsg").textContent = "Tap a run to rate it, or draw a missing one."; drawRuns(); } });
   }
   const a = cache.area; map.invalidateSize(); map.fitBounds([[a.s, a.w], [a.n, a.e]]);
   sel = null; drawing = null; $("rate").hidden = true; $("del").hidden = true; drawRuns();
@@ -510,7 +512,7 @@ $("dl").addEventListener("click", async () => {
   for (const [k, v] of Object.entries(files)) zip.file(k, v);
   const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = last.name.replace(/[^\w]+/g, "_").toLowerCase() + ".3mf"; a.click();
-  status("The 3MF is downloaded, so open it in Bambu Studio and load the filament slots listed below.");
+  status("Downloaded. Open it in Bambu Studio and load the filaments listed below.");
 });
 }
 </script>

@@ -1,5 +1,4 @@
-// Sharper elevation where public lidar exists: Canada (NRCan HRDEM mosaic, 2 m) and the US (USGS 3DEP).
-// Returns a sampler (lon, lat) -> metres or NaN where there is no lidar, so callers can fall back.
+// Lidar elevation: NRCan HRDEM (Canada) and USGS 3DEP (US). Sampler returns NaN outside coverage.
 import { fromUrl, fromArrayBuffer } from "https://cdn.jsdelivr.net/npm/geotiff@2.1.3/+esm";
 import proj4 from "https://cdn.jsdelivr.net/npm/proj4@2.11.0/+esm";
 
@@ -62,13 +61,12 @@ async function usa(box) {
   return (lon, lat) => bilinear(g, (lon - box.w) / (box.e - box.w) * g.W - 0.5, (box.n - lat) / (box.n - box.s) * g.H - 0.5);
 }
 
-// Try Canada, then the US. Only for areas up to ~15 km across, where it makes a visible difference.
 export async function lidarSampler(box) {
   const km = Math.max((box.e - box.w) * 111.32 * Math.cos(box.s * Math.PI / 180), (box.n - box.s) * 110.54);
   if (km > 15) return null;
   const lon = (box.w + box.e) / 2, lat = (box.s + box.n) / 2;
-  if (lon > -50 || lon < -180 || lat < 17) return null; // only North America has these lidar sets
-  // 3DEP also answers outside the US with coarser data, so only ask it for places south of the border
+  if (lon > -50 || lon < -180 || lat < 17) return null;
+  // 3DEP returns coarse data outside the US
   const inUS = (lat < 49 && lon < -95) || (lat < 45.3 && lon >= -95) || (lon < -141 && lat > 51) || lat < 25;
   for (const [name, credit, fn] of [["Natural Resources Canada HRDEM", "Natural Resources Canada HRDEM lidar (Open Government Licence, Canada) where it covers the area, and Terrarium tiles elsewhere", canada], ["USGS 3DEP", "USGS 3D Elevation Program lidar where it covers the area, and Terrarium tiles elsewhere", usa]]) {
     if (fn === usa && !inUS) continue;

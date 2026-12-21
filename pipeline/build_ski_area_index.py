@@ -1,5 +1,5 @@
 """Build a compact ski area index for search, from OpenSkiMap ski_areas.geojson.
-Usage: python3 -I build_index.py ski_areas.geojson out.json"""
+Usage: python3 build_ski_area_index.py ski_areas.geojson out.json"""
 import json, math, sys
 src, out = sys.argv[1], sys.argv[2]
 d = json.load(open(src))
