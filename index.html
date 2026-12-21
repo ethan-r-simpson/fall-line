@@ -420,7 +420,7 @@ function drawRuns() {
 function select(id) {
   sel = id; const added = (loadEdits()[cache.key] || { added: [] }).added.some(r => r.id === id);
   const run = withEdits(cache.feats, cache.key).runs.find(r => r.id === id);
-  $("edmsg").textContent = run ? `${run.name || "This run"} is ${run.diff === "unrated" ? "not rated yet" : "rated " + run.diff}, so pick its rating.` : "";
+  $("edmsg").textContent = run ? run.diff === "unrated" ? `${run.name || "This run"} has no rating yet, so pick one.` : `${run.name || "This run"} is rated ${run.diff}, and you can change it here.` : "";
   $("rate").hidden = false; $("del").hidden = !added; drawRuns();
 }
 function setRating(diff) {
