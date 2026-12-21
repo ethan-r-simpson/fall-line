@@ -5,74 +5,79 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fall Line: 3D ski map maker</title>
 <meta name="description" content="Turn any ski resort into a multicolour 3D print, with every run raised in its trail rating colour.">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-:root{--ink:#0b1e2d;--ink2:#14304a;--line:#28465f;--muted:#a9bccb;--snow:#f2f1ec;--sky:#dfe8ee;--blue:#1565c0;--green:#1e9e4a;--red:#d3302f;--black:#161616}
+:root{--text:#16191d;--sub:#5d646d;--faint:#8a9099;--line:#d8dce1;--panel:#ffffff;--field:#f6f7f8;--stage:#e8ebee;--ink:#16191d}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none !important}
 html,body{height:100%}
-body{margin:0;font:16px/1.5 Archivo,system-ui,sans-serif;color:var(--ink);background:var(--sky);display:grid;grid-template-columns:400px minmax(0,1fr);overflow:hidden}
-aside{background:var(--ink);color:#fff;overflow-y:auto;padding:28px 28px 32px}
-h1{font-size:44px;line-height:1.02;margin:0;font-weight:800;letter-spacing:-.01em}
-.lead{color:var(--muted);margin:10px 0 26px;font-size:16px}
-h2{font-size:17px;font-weight:600;margin:26px 0 10px;padding-top:20px;border-top:1px solid var(--line)}
-h2:first-of-type{border-top:0;padding-top:0}
-label,.lbl{display:block;font-size:14px;color:var(--muted);margin:12px 0 6px}
+body{margin:0;font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;color:var(--text);background:var(--stage);display:grid;grid-template-columns:380px minmax(0,1fr);overflow:hidden}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:28px 28px 32px}
+h1{font-size:30px;line-height:1.1;margin:0;font-weight:700;letter-spacing:-.01em}
+.lead{color:var(--sub);margin:8px 0 24px;font-size:15px}
+h2{font-size:15px;font-weight:600;margin:24px 0 8px;padding-top:20px;border-top:1px solid var(--line)}
+h2:first-of-type{border-top:0;padding-top:0;margin-top:0}
+label,.lbl{display:block;font-size:14px;color:var(--sub);margin:14px 0 6px}
 input,select,button{font:inherit;font-size:16px;color:inherit}
-input[type=text],input[type=number]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--ink2);color:#fff}
-input::placeholder{color:#7f95a6}
-input[type=range]{width:100%;accent-color:#fff}
+input[type=text],input[type=number]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--text)}
+input[type=text]:focus,input[type=number]:focus{border-color:var(--ink);background:#fff;outline:none}
+input::placeholder{color:var(--faint)}
+input[type=range]{width:100%;accent-color:var(--ink)}
 .row{display:flex;gap:8px}.row>*{flex:1}
-.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.seg button{flex:1;background:transparent;border:0;color:#fff;padding:10px 6px;min-height:44px;cursor:pointer;font-size:15px}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--field)}
+.seg button{flex:1;background:transparent;border:0;color:var(--text);padding:9px 6px;min-height:42px;cursor:pointer;font-size:14px}
 .seg button+button{border-left:1px solid var(--line)}
-.seg button[aria-pressed=true]{background:#fff;color:var(--ink);font-weight:600}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff;font-weight:500}
 .find{display:flex;gap:8px}.find input{flex:1}
-.ghost{background:transparent;border:1px solid var(--line);border-radius:8px;color:#fff;padding:0 16px;min-height:44px;cursor:pointer}
-.ghost:hover{border-color:#fff}
+.ghost{background:#fff;border:1px solid var(--line);border-radius:6px;color:var(--text);padding:0 16px;min-height:44px;cursor:pointer}
+.ghost:hover{border-color:var(--ink)}
 .results{display:grid;gap:6px;margin-top:8px}
-.results button{text-align:left;background:var(--ink2);border:1px solid var(--line);color:#fff;border-radius:8px;padding:12px 14px;min-height:52px;cursor:pointer;touch-action:manipulation}
-.results button:hover,.results button:focus-visible{border-color:#fff}
-.results button small{display:block;color:var(--muted);font-size:13px}
-.picked{margin-top:10px;padding:14px;border:2px solid #fff;border-radius:10px;background:var(--ink2)}
-.picked .lbl{margin:0 0 2px;color:var(--muted)}
-.picked strong{display:block;font-size:18px;line-height:1.25}
-.picked span{display:block;color:var(--muted);font-size:14px}
+.results button{text-align:left;background:#fff;border:1px solid var(--line);color:var(--text);border-radius:6px;padding:11px 14px;min-height:52px;cursor:pointer;touch-action:manipulation}
+.results button:hover,.results button:focus-visible{border-color:var(--ink)}
+.results button strong{font-weight:600}
+.results button small{display:block;color:var(--sub);font-size:13px}
+.picked{margin-top:10px;padding:14px;border:2px solid var(--ink);border-radius:8px;background:#fff}
+.picked .lbl{margin:0 0 2px}
+.picked strong{display:block;font-size:18px;line-height:1.25;font-weight:600}
+.picked span{display:block;color:var(--sub);font-size:14px}
 .picked .go{margin-top:12px}
 .picked #pickstatus{margin-top:8px}
-.go:disabled{opacity:.6;cursor:wait}
-.presets{margin-top:10px;font-size:14px;color:var(--muted)}
-.presets button{background:none;border:0;color:#fff;text-decoration:underline;padding:4px 2px;cursor:pointer;font-size:14px}
-details{margin-top:12px}summary{cursor:pointer;color:var(--muted);font-size:14px}
-.go{width:100%;margin-top:26px;padding:14px;border:0;border-radius:10px;background:var(--snow);color:var(--ink);font-weight:800;font-size:17px;cursor:pointer;min-height:48px}
-.dl{width:100%;margin-top:10px;padding:13px;border:1px solid #fff;border-radius:10px;background:transparent;color:#fff;font-weight:600;cursor:pointer;min-height:48px}
+.presets{margin-top:10px;font-size:14px;color:var(--sub)}
+.presets button{background:none;border:0;color:var(--text);text-decoration:underline;padding:4px 2px;cursor:pointer;font-size:14px}
+.adv{margin-top:24px;border-top:1px solid var(--line);padding-top:16px}
+.adv>summary{cursor:pointer;font-weight:600;font-size:15px;list-style-position:inside}
+.adv h3{font-size:14px;font-weight:600;margin:20px 0 0}
+.go{width:100%;margin-top:24px;padding:13px;border:0;border-radius:6px;background:var(--ink);color:#fff;font-weight:600;font-size:16px;cursor:pointer;min-height:48px}
+.go:hover{background:#000}
+.go:disabled{opacity:.5;cursor:wait}
+.dl{width:100%;margin-top:10px;padding:12px;border:1px solid var(--ink);border-radius:6px;background:#fff;color:var(--text);font-weight:500;cursor:pointer;min-height:48px}
 button:disabled{opacity:.4;cursor:default}
-#status{margin-top:14px;font-size:14px;color:var(--muted);min-height:2.8em}
+#status{margin-top:14px;font-size:14px;color:var(--sub);min-height:2.8em}
 .slots{display:grid;gap:8px;margin-top:4px}
-.slot{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:center;font-size:15px}
-.sw{width:22px;height:22px;border-radius:5px;border:1px solid #ffffff55}
-.warn{color:#ffd29a;font-size:14px;margin-top:8px}
+.slot{display:grid;grid-template-columns:20px 1fr;gap:10px;align-items:center;font-size:14px}
+.sw{width:20px;height:20px;border-radius:4px;border:1px solid #0000002a}
+.warn{color:#8a4b00;font-size:14px;margin-top:8px}
 main{position:relative;display:grid;grid-template-rows:1fr auto}
 .stage{position:relative;min-height:0}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .poster{position:absolute;inset:0;display:grid;place-items:center;padding:32px}
 .poster img{width:100%;height:100%;object-fit:contain}
-.no3d{max-width:30ch;text-align:center;font-size:18px;color:var(--ink)}
-.foot{display:flex;flex-wrap:wrap;gap:6px 24px;justify-content:space-between;padding:12px 24px;font-size:14px;color:#3d5568;border-top:1px solid #c9d6df;background:var(--sky)}
-.foot strong{color:var(--ink)}
+.no3d{max-width:30ch;text-align:center;font-size:17px;color:var(--sub)}
+.foot{display:flex;flex-wrap:wrap;gap:6px 24px;justify-content:space-between;padding:12px 24px;font-size:13px;color:var(--sub);border-top:1px solid var(--line);background:var(--panel)}
+.foot strong{color:var(--text);font-weight:600}
 .foot a{color:inherit}
-.editor{position:absolute;inset:0;display:grid;grid-template-rows:1fr auto;background:var(--sky);z-index:5}
+.editor{position:absolute;inset:0;display:grid;grid-template-rows:1fr auto;background:var(--stage);z-index:5}
 #map{min-height:0}
-.edbar{background:var(--ink);color:#fff;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.edbar p{margin:0;flex:1 1 260px;font-size:15px;color:#d6e2ea}
-.edbar button{background:transparent;border:1px solid var(--line);color:#fff;border-radius:8px;padding:0 14px;min-height:44px;cursor:pointer;font-size:15px}
-.edbar button.main{background:var(--snow);color:var(--ink);border-color:var(--snow);font-weight:700}
+.edbar{background:var(--panel);border-top:1px solid var(--line);padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.edbar p{margin:0;flex:1 1 260px;font-size:15px;color:var(--text)}
+.edbar button{background:#fff;border:1px solid var(--line);color:var(--text);border-radius:6px;padding:0 14px;min-height:44px;cursor:pointer;font-size:15px}
+.edbar button.main{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:600}
 .rate{display:flex;gap:6px;flex-wrap:wrap}
 .rate button{display:flex;gap:8px;align-items:center}
 .rate i{width:14px;height:14px;border-radius:3px;display:inline-block}
-@media(max-width:860px){body{grid-template-columns:1fr;overflow:auto;height:auto}main{order:1;height:58vh}aside{order:2}h1{font-size:36px}}
-:focus-visible{outline:3px solid #8fc3ff;outline-offset:2px}
+@media(max-width:860px){body{grid-template-columns:1fr;overflow:auto;height:auto}main{order:1;height:58vh}aside{order:2;border-right:0;border-top:1px solid var(--line)}}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -96,13 +101,6 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   <div class="presets">Try a saved demo: <span id="presets"></span></div>
   <label for="title">Name on the print</label>
   <input id="title" type="text" value="REVELSTOKE">
-  <details>
-    <summary>Edit the map area by hand</summary>
-    <label>South and west edges</label>
-    <div class="row"><input id="bs" type="number" step="0.001" aria-label="South"><input id="bw" type="number" step="0.001" aria-label="West"></div>
-    <label>North and east edges</label>
-    <div class="row"><input id="bn" type="number" step="0.001" aria-label="North"><input id="be" type="number" step="0.001" aria-label="East"></div>
-  </details>
 
   <h2>Trail ratings</h2>
   <div class="seg" id="scheme" role="group" aria-label="Trail ratings">
@@ -113,7 +111,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
     <button data-v="red" aria-pressed="true">Red</button><button data-v="black" aria-pressed="false">Black</button><button data-v="none" aria-pressed="false">Hidden</button>
   </div>
 
-  <h2>Print</h2>
+  <details class="adv">
+    <summary>Advanced settings</summary>
+    <h3>Print</h3>
   <div class="lbl">Viewed from</div>
   <div class="seg" id="front" role="group" aria-label="Viewed from">
     <button data-v="W" aria-pressed="true">West</button><button data-v="S" aria-pressed="false">South</button><button data-v="E" aria-pressed="false">East</button><button data-v="N" aria-pressed="false">North</button>
@@ -134,7 +134,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   </div>
   <div class="lbl">Terrain</div>
   <div class="seg" id="smooth" role="group" aria-label="Terrain smoothing">
-    <button data-v="1" aria-pressed="true">Smooth</button><button data-v="0.6" aria-pressed="false">Balanced</button><button data-v="0.3" aria-pressed="false">Detailed</button>
+    <button data-v="1" aria-pressed="false">Smooth</button><button data-v="0.6" aria-pressed="true">Balanced</button><button data-v="0.3" aria-pressed="false">Detailed</button>
   </div>
   <div class="lbl">Title strip</div>
   <div class="seg" id="tilt" role="group" aria-label="Title strip">
@@ -144,6 +144,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   <div class="seg" id="legend" role="group" aria-label="Legend">
     <button data-v="on" aria-pressed="true">Show</button><button data-v="off" aria-pressed="false">Hide</button>
   </div>
+
+    <h3>Map area</h3>
+    <label>South and west edges</label>
+    <div class="row"><input id="bs" type="number" step="0.001" aria-label="South"><input id="bw" type="number" step="0.001" aria-label="West"></div>
+    <label>North and east edges</label>
+    <div class="row"><input id="bn" type="number" step="0.001" aria-label="North"><input id="be" type="number" step="0.001" aria-label="East"></div>
+  </details>
 
   <button class="go" id="build">Build model</button>
   <button class="dl" id="dl" disabled>Download 3MF</button>
@@ -350,7 +357,7 @@ let renderer = null, scene, camera, controls, group;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  scene = new THREE.Scene(); scene.background = new THREE.Color("#dfe8ee");
+  scene = new THREE.Scene(); scene.background = new THREE.Color("#e8ebee");
   camera = new THREE.PerspectiveCamera(35, 1, 1, 5000); camera.up.set(0, 0, 1);
   controls = new OrbitControls(camera, canvas); controls.enableDamping = true;
   scene.add(new THREE.HemisphereLight("#ffffff", "#7d8fa0", 1.0));
@@ -454,7 +461,7 @@ function drawRuns() {
     const line = L.polyline(r.pts.map(([a, b]) => [b, a]), { color: colourOf(r.diff), weight: r.id === sel ? 8 : 5, dashArray: r.diff === "unrated" ? "2 6" : null, opacity: .95 }).addTo(layers);
     line.on("click", ev => { if (drawing) return; L.DomEvent.stopPropagation(ev); select(r.id); });
   }
-  if (drawing && drawing.length) L.polyline(drawing, { color: "#0b1e2d", weight: 4, dashArray: "4 4" }).addTo(layers);
+  if (drawing && drawing.length) L.polyline(drawing, { color: "#16191d", weight: 4, dashArray: "4 4" }).addTo(layers);
 }
 function select(id) {
   sel = id; const added = (loadEdits()[cache.key] || { added: [] }).added.some(r => r.id === id);
