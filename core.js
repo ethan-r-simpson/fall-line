@@ -21,7 +21,7 @@ export const SCHEMES = {
 };
 export const DIFF = SCHEMES.na.diff;
 export const DEFAULTS = { widthMM: 140, exag: "auto", baseMM: 4, plinthMM: 13, plinthH: 6, gridMM: 0.5, smoothM: "auto",
-  runW: 1.0, runH: 0.6, liftW: 0.6, liftH: 0.9, front: "W" };
+  runW: 1.0, runH: 0.6, liftW: 0.6, liftH: 0.9, front: "W", tiltDeg: 0, tiltFrontH: 3 };
 
 // ---------- geography ----------
 export function lonLatToPx(lon, lat, z) {
@@ -138,6 +138,21 @@ class MeshB { constructor() { this.p = []; this.i = []; }
   q(a, b, c, d) { this.t(a, b, c); this.t(a, c, d); }
   append(m) { const o = this.p.length / 3; for (const x of m.p) this.p.push(x); for (const k of m.i) this.i.push(k + o); return this; }
 }
+// Front strip tilted up like a nameplate: its top is a slope rising toward the terrain at tiltDeg.
+// Returns a function that moves a point placed on the flat strip (top at z = plinthH) onto the slope,
+// keeping sizes along the slope so the title and legend are not stretched.
+export function stripTilt(F) {
+  const P = F.P, a = (P.tiltDeg || 0) * Math.PI / 180;
+  if (!a) return null;
+  const yc = F.y0 / 2, f = P.tiltFrontH, c = Math.cos(a), sn = Math.sin(a), zc = f + yc * Math.tan(a);
+  return (x, y, z) => { const h = z - P.plinthH, d = y - yc; return [x, yc + d * c - h * sn, zc + d * sn + h * c]; };
+}
+function stripBlock(F) { // the front strip as a solid: a flat box, or a wedge when tilted
+  const P = F.P, W = (F.nx - 1) * F.gx, a = (P.tiltDeg || 0) * Math.PI / 180;
+  const m = box(0, 0, 0, W, F.y0, P.plinthH);
+  if (a) for (let k = 2; k < m.p.length; k += 3) if (m.p[k] > 0) m.p[k] = P.tiltFrontH + m.p[k - 1] * Math.tan(a);
+  return m;
+}
 export function terrainSolid(F) {
   const { nx, ny, Z, gx, gy, y0, P } = F, m = new MeshB();
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) m.v(i * gx, y0 + j * gy, Z[j * nx + i]);
@@ -153,7 +168,7 @@ export function terrainSolid(F) {
   for (let a = 0; a < k; a++) { const n = (a + 1) % k; m.t(per[a], b0 + a, b0 + n); m.t(per[a], b0 + n, per[n]); }
   const c = m.v((nx - 1) * gx / 2, y0 + (ny - 1) * gy / 2, 0);
   for (let a = 0; a < k; a++) m.t(c, b0 + (a + 1) % k, b0 + a);
-  m.append(box(0, 0, 0, (nx - 1) * gx, y0, P.plinthH));
+  m.append(stripBlock(F));
   return m;
 }
 export function box(x0, y0, z0, x1, y1, z1) {
@@ -240,17 +255,23 @@ export function buildModel(F, features, opts = {}) {
       const z = F.zAt(e[0], e[1]); flatShape(symbols.circle(e[0], e[1], P.liftW * 1.4), z - 0.02, z + P.liftH, parts[liftC]);
     }
   }
+  const strip = { green: new MeshB(), blue: new MeshB(), red: new MeshB(), black: new MeshB() };
   if (opts.legend !== false) {
     const W = P.widthMM, yc = F.y0 / 2, z0 = P.plinthH - 0.02, z1 = P.plinthH + 0.6;
     let x = W - 6 - 2.2;
     const used = new Set(runs.map(col));
     const items = S.legend.filter(([c]) => opts.scheme !== "eu" || used.has(c)).reverse();
-    for (const [c, shape] of items) { flatShape(symbols[shape](shape === "double" ? x - 1.6 : x, yc, 2.2), z0, z1, parts[c]); x -= shape === "double" ? 13 : 10; }
+    for (const [c, shape] of items) { flatShape(symbols[shape](shape === "double" ? x - 1.6 : x, yc, 2.2), z0, z1, strip[c]); x -= shape === "double" ? 13 : 10; }
     if (liftC !== "none") { // a short dashed bar for lifts
-      for (let k = 0; k < 3; k++) flatShape([[[x - 4 + k * 3, yc - 0.5], [x - 2 + k * 3, yc - 0.5], [x - 2 + k * 3, yc + 0.5], [x - 4 + k * 3, yc + 0.5]]], z0, z1, parts[liftC]);
+      for (let k = 0; k < 3; k++) flatShape([[[x - 4 + k * 3, yc - 0.5], [x - 2 + k * 3, yc - 0.5], [x - 2 + k * 3, yc + 0.5], [x - 4 + k * 3, yc + 0.5]]], z0, z1, strip[liftC]);
     }
   }
-  if (opts.textMesh) parts.black.append(opts.textMesh);
+  if (opts.textMesh) strip.black.append(opts.textMesh);
+  const tilt = stripTilt(F);
+  for (const [c, m] of Object.entries(strip)) {
+    if (tilt) for (let k = 0; k < m.p.length; k += 3) { const q = tilt(m.p[k], m.p[k + 1], m.p[k + 2]); m.p[k] = q[0]; m.p[k + 1] = q[1]; m.p[k + 2] = q[2]; }
+    parts[c].append(m);
+  }
   return parts;
 }
 export function slotsFor(parts) { // [{key, slot, colour, label}] for the colours this model uses

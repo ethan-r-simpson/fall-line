@@ -136,6 +136,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   <div class="seg" id="smooth" role="group" aria-label="Terrain smoothing">
     <button data-v="1" aria-pressed="true">Smooth</button><button data-v="0.6" aria-pressed="false">Balanced</button><button data-v="0.3" aria-pressed="false">Detailed</button>
   </div>
+  <div class="lbl">Title strip</div>
+  <div class="seg" id="tilt" role="group" aria-label="Title strip">
+    <button data-v="0" aria-pressed="true">Flat</button><button data-v="40" aria-pressed="false">Tilted 40°</button>
+  </div>
   <div class="lbl">Legend on the front strip</div>
   <div class="seg" id="legend" role="group" aria-label="Legend">
     <button data-v="on" aria-pressed="true">Show</button><button data-v="off" aria-pressed="false">Hide</button>
@@ -181,8 +185,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { FontLoader } from "three/addons/loaders/FontLoader.js";
 import { TextGeometry } from "three/addons/geometries/TextGeometry.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import * as C from "./core.js?v=14";
-import { lidarSampler } from "./elev.js?v=14";
+import * as C from "./core.js?v=15";
+import { lidarSampler } from "./elev.js?v=15";
 {
 const $ = id => document.getElementById(id);
 const status = t => { $("status").textContent = t; const p = $("pickstatus"); if (p) p.textContent = t; };
@@ -195,7 +199,7 @@ const TILE = (z, x, y) => `https://elevation-tiles-prod.s3.amazonaws.com/terrari
 // segmented controls
 const segVal = id => $(id).querySelector("[aria-pressed=true]").dataset.v;
 const setSeg = (id, v) => $(id).querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
-for (const id of ["scheme", "liftc", "front", "legend", "frame", "exagmode", "smooth"]) $(id).addEventListener("click", e => { if (e.target.dataset.v) { setSeg(id, e.target.dataset.v); showSlots(); $("exagrow").hidden = segVal("exagmode") === "auto"; } });
+for (const id of ["scheme", "liftc", "front", "legend", "frame", "exagmode", "smooth", "tilt"]) $(id).addEventListener("click", e => { if (e.target.dataset.v) { setSeg(id, e.target.dataset.v); showSlots(); $("exagrow").hidden = segVal("exagmode") === "auto"; } });
 
 const setBox = b => { $("bs").value = b[0]; $("bw").value = b[1]; $("bn").value = b[2]; $("be").value = b[3]; };
 const getBox = () => ({ s: +$("bs").value, w: +$("bw").value, n: +$("bn").value, e: +$("be").value });
@@ -404,7 +408,7 @@ async function makeModel() {
   const box = segVal("frame") === "fit" ? (C.fitBox(feats) || cache.area) : cache.area, bk = areaKey(box);
   if (!cache.elev || cache.elevKey !== bk) { status(`Found ${feats.runs.length} runs and ${feats.lifts.length} lifts, and now loading elevation…`); cache.elev = await loadElevation(box); cache.elevKey = bk; }
   const k = 111320 * Math.cos((box.s + box.n) / 2 * Math.PI / 180);
-  const P = { ...C.DEFAULTS, widthMM: +$("width").value, exag: segVal("exagmode") === "auto" ? "auto" : +$("exag").value, front: segVal("front"), srcResM: cache.elev.resM || 30, smoothLevel: +segVal("smooth") };
+  const P = { ...C.DEFAULTS, widthMM: +$("width").value, exag: segVal("exagmode") === "auto" ? "auto" : +$("exag").value, front: segVal("front"), srcResM: cache.elev.resM || 30, smoothLevel: +segVal("smooth"), tiltDeg: +segVal("tilt") };
   status("Building the model now…"); await new Promise(r => setTimeout(r, 20));
   const F = C.makeFrame(box, (x, y) => cache.elev.at(box.w + x / k, box.s + y / 110540), P);
   const la = (box.s + box.n) / 2, lo = (box.w + box.e) / 2;
