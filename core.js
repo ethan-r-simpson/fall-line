@@ -20,7 +20,7 @@ export const SCHEMES = {
     legend: [["green", "circle"], ["blue", "circle"], ["red", "circle"], ["black", "circle"]] },
 };
 export const DIFF = SCHEMES.na.diff;
-export const DEFAULTS = { widthMM: 140, exag: 1.3, baseMM: 4, plinthMM: 13, plinthH: 6, gridMM: 0.5, smoothM: 35,
+export const DEFAULTS = { widthMM: 140, exag: "auto", baseMM: 4, plinthMM: 13, plinthH: 6, gridMM: 0.5, smoothM: "auto",
   runW: 1.0, runH: 0.6, liftW: 0.6, liftH: 0.9, front: "W" };
 
 // ---------- geography ----------
@@ -32,7 +32,7 @@ export function tilesFor(b, z) { // b = {s,w,n,e}
   const [x0, y0] = lonLatToPx(b.w, b.n, z), [x1, y1] = lonLatToPx(b.e, b.s, z);
   return { z, tx0: Math.floor(x0 / 256), ty0: Math.floor(y0 / 256), tx1: Math.floor(x1 / 256), ty1: Math.floor(y1 / 256) };
 }
-export function pickZoom(b) { for (let z = 14; z >= 9; z--) { const t = tilesFor(b, z); if ((t.tx1 - t.tx0 + 1) * (t.ty1 - t.ty0 + 1) <= 20) return z; } return 9; }
+export function pickZoom(b) { for (let z = 15; z >= 9; z--) { const t = tilesFor(b, z); if ((t.tx1 - t.tx0 + 1) * (t.ty1 - t.ty0 + 1) <= 20) return z; } return 9; }
 export function terrariumDecode(rgba) { // Uint8ClampedArray 256*256*4 -> Float32Array metres
   const h = new Float32Array(256 * 256);
   for (let i = 0; i < h.length; i++) h[i] = rgba[i * 4] * 256 + rgba[i * 4 + 1] + rgba[i * 4 + 2] / 256 - 32768;
@@ -69,6 +69,18 @@ function blur(a, nx, ny, r) { // separable box blur x3 ~ gaussian
   return src;
 }
 
+export function autoExag(reliefMM, widthMM) {
+  return Math.round(Math.min(3.5, Math.max(1.3, 0.33 * widthMM / Math.max(reliefMM, 0.1))) * 10) / 10;
+}
+// Box around the runs and lifts, padded, so the print is filled by the ski area
+export function fitBox(features, padFrac = 0.12, minPadM = 250) {
+  let s = 90, w = 180, n = -90, e = -180;
+  for (const line of [...features.runs.map(r => r.pts), ...features.lifts]) for (const [lon, lat] of line) { s = Math.min(s, lat); n = Math.max(n, lat); w = Math.min(w, lon); e = Math.max(e, lon); }
+  if (s > n) return null;
+  const k = 111320 * Math.cos((s + n) / 2 * Math.PI / 180);
+  const pl = Math.max((n - s) * padFrac, minPadM / 110540), pw = Math.max((e - w) * padFrac, minPadM / k);
+  return { s: s - pl, w: w - pw, n: n + pl, e: e + pw };
+}
 // View frame: u to the right, v away from the viewer, for the chosen front side.
 function viewFrame(front, wm, hm) {
   if (front === "S") return { uw: wm, vh: hm, fwd: (x, y) => [x, y], inv: (u, v) => [u, v] };
@@ -86,9 +98,12 @@ export function makeFrame(bbox, elevAtLocal, P) {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const [x, y] = V.inv(i / (nx - 1) * V.uw, j / (ny - 1) * V.vh); g[j * nx + i] = elevAtLocal(x, y);
   }
-  g = blur(g, nx, ny, Math.max(0, Math.round(P.smoothM * s / P.gridMM / 1.7)));
+  const smoothM = P.smoothM === "auto" ? Math.min(35, Math.max(8, V.uw / 200)) : P.smoothM;
+  g = blur(g, nx, ny, Math.max(0, Math.round(smoothM * s / P.gridMM / 1.7)));
   let lo = Infinity, hi = -Infinity; for (const v of g) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
-  const Z = g.map(v => P.baseMM + (v - lo) * s * P.exag);
+  // auto height boost: small hills get more lift so the relief reads, big mountains stay near true shape
+  const exag = P.exag === "auto" ? autoExag((hi - lo) * s, P.widthMM) : P.exag;
+  const Z = g.map(v => P.baseMM + (v - lo) * s * exag);
   const y0 = P.plinthMM, gx = P.widthMM / (nx - 1), gy = depth / (ny - 1);
   const zAt = (X, Y) => {
     const fx = Math.min(Math.max(X / gx, 0), nx - 1.001), fy = Math.min(Math.max((Y - y0) / gy, 0), ny - 1.001);
@@ -96,7 +111,7 @@ export function makeFrame(bbox, elevAtLocal, P) {
     return Z[j * nx + i] * (1 - a) * (1 - b) + Z[j * nx + i + 1] * a * (1 - b) + Z[(j + 1) * nx + i] * (1 - a) * b + Z[(j + 1) * nx + i + 1] * a * b;
   };
   const toMM = (lon, lat) => { const [x, y] = L.f(lon, lat), [u, v] = V.fwd(x, y); return [u * s, v * s + y0]; };
-  return { P, nx, ny, Z, gx, gy, y0, depth, s, zAt, toMM, minM: lo, maxM: hi, scale: Math.round(1000 / s) };
+  return { P, nx, ny, Z, gx, gy, y0, depth, s, zAt, toMM, minM: lo, maxM: hi, exag, scale: Math.round(1000 / s) };
 }
 
 // ---------- meshes ----------
@@ -258,16 +273,16 @@ export function parseOverpass(json) {
   for (const e of json.elements || []) {
     const t = e.tags || {};
     const lines = e.type === "way" ? [e.geometry] : (e.members || []).filter(m => m.type === "way" && m.geometry).map(m => m.geometry);
-    for (const g of lines) {
-      if (!g || g.length < 2) continue;
+    lines.forEach((g, gi) => {
+      if (!g || g.length < 2) return;
       const pts = g.map(p => [p.lon, p.lat]);
       if (t.aerialway) lifts.push(pts);
       else if (t["piste:type"] === "downhill") {
         const closed = g[0].lat === g[g.length - 1].lat && g[0].lon === g[g.length - 1].lon;
-        if (closed && t.area !== "no") continue; // ski-area and glade outlines clutter the print
-        runs.push({ diff: t["piste:difficulty"] || "intermediate", pts, name: t.name || "" });
+        if (closed && t.area !== "no") return; // ski-area and glade outlines clutter the print
+        runs.push({ diff: t["piste:difficulty"] || "unrated", pts, name: t.name || "", id: (e.type === "way" ? "w" : "r") + e.id + (e.type === "way" ? "" : "_" + gi) });
       }
-    }
+    });
   }
   return { runs, lifts };
 }
