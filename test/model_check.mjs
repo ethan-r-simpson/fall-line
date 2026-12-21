@@ -1,0 +1,14 @@
+import fs from "fs"; import * as C from "../app/core.js"; import { check } from "./shells.mjs";
+const meta = JSON.parse(fs.readFileSync("data/dem.json")), [ny, nx] = meta.shape, res = meta.res;
+const H = new Float32Array(fs.readFileSync("data/dem.f32").buffer.slice(0));
+const [s, w, n, e] = meta.bbox;
+const elev = (x, y) => { const c = Math.min(Math.max(x / res, 0), nx - 1.001), r = Math.min(Math.max((ny - 1) - y / res, 0), ny - 1.001);
+  const i = Math.floor(c), j = Math.floor(r), a = c - i, b = r - j;
+  return H[j*nx+i]*(1-a)*(1-b)+H[j*nx+i+1]*a*(1-b)+H[(j+1)*nx+i]*(1-a)*b+H[(j+1)*nx+i+1]*a*b; };
+const F = C.makeFrame({ s, w, n, e }, elev, { ...C.DEFAULTS });
+const feats = JSON.parse(fs.readFileSync("data/sample_features_ll.json"));
+const parts = C.buildModel(F, feats);
+for (const k in parts) console.log(k, check(parts[k]));
+const li = C.buildModel(F, { runs: [], lifts: feats.lifts }, { legend: false }); console.log("lifts only", check(li.black));
+const lg = C.buildModel(F, { runs: [], lifts: [] }); console.log("legend only", check(lg.black));
+const bl = C.buildModel(F, { runs: feats.runs.filter(r => C.DIFF[r.diff] === "black"), lifts: [] }, { legend: false }); console.log("black runs", check(bl.black));

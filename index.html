@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fall Line: 3D ski map maker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0e2233;--muted:#5b6b78;--line:#d9e1e7;--bg:#f4f7f9;--panel:#fff;--accent:#1565c0;--green:#1e9e4a;--black:#161616}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:15px/1.5 Archivo,system-ui,sans-serif;color:var(--ink);background:var(--bg);height:100vh;display:grid;grid-template-columns:340px 1fr;overflow:hidden}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:20px 20px 28px}
+h1{font-size:26px;line-height:1.05;margin:0 0 4px;font-weight:800}
+.sub{color:var(--muted);margin:0 0 18px}
+label{display:block;font-weight:600;margin:14px 0 6px;font-size:14px}
+input,select,button{font:inherit;font-size:16px;color:inherit}
+input[type=text],input[type=number],select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+input[type=range]{width:100%}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;cursor:pointer;font-size:14px}
+.chip:hover{border-color:var(--accent)}
+.btn{width:100%;margin-top:18px;padding:12px;border:0;border-radius:10px;background:var(--ink);color:#fff;font-weight:700;cursor:pointer;min-height:44px}
+.btn.alt{background:var(--accent)}
+.btn:disabled{opacity:.45;cursor:default}
+.check{display:flex;align-items:center;gap:8px;font-weight:400;margin:8px 0}
+#status{margin-top:14px;font-size:14px;color:var(--muted);min-height:2.6em}
+.legend{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:14px;margin-top:16px}
+.sw{width:18px;height:18px;border-radius:4px;border:1px solid #0002}
+main{position:relative}
+canvas{display:block;width:100%;height:100%}
+.stats{position:absolute;left:16px;bottom:14px;background:#ffffffd9;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px}
+.attr{position:absolute;right:12px;bottom:10px;font-size:12px;color:var(--muted)}
+.attr a{color:inherit}
+.results{margin-top:6px;display:grid;gap:4px}
+.results button{text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 10px;cursor:pointer;font-size:14px}
+@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:55vh auto;height:auto;overflow:auto}aside{order:2;border:0}main{order:1;height:55vh}}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Fall Line</h1>
+  <p class="sub">Turn any ski resort into a multicolour 3D print, with every run coloured by difficulty.</p>
+
+  <label for="q">Find a resort</label>
+  <div class="row"><input id="q" type="text" placeholder="e.g. Revelstoke" autocomplete="off"><button class="chip" id="find" style="flex:0 0 auto">Search</button></div>
+  <div class="results" id="results"></div>
+  <div class="presets" id="presets"></div>
+
+  <label>Area (south, west, north, east)</label>
+  <div class="row"><input id="bs" type="number" step="0.001"><input id="bw" type="number" step="0.001"></div>
+  <div class="row" style="margin-top:6px"><input id="bn" type="number" step="0.001"><input id="be" type="number" step="0.001"></div>
+
+  <label for="title">Label</label>
+  <input id="title" type="text" value="REVELSTOKE">
+
+  <div class="row">
+    <div><label for="width">Width (mm)</label><input id="width" type="number" min="80" max="250" value="160"></div>
+    <div><label for="front">Viewed from</label><select id="front"><option value="W">West</option><option value="S">South</option><option value="E">East</option><option value="N">North</option></select></div>
+  </div>
+  <label for="exag">Height boost <span id="exagv">1.3×</span></label>
+  <input id="exag" type="range" min="1" max="2.2" step="0.1" value="1.3">
+  <label class="check"><input type="checkbox" id="lifts" checked> Show lifts</label>
+  <label class="check"><input type="checkbox" id="legend" checked> Add legend</label>
+
+  <button class="btn" id="build">Build model</button>
+  <button class="btn alt" id="dl" disabled>Download 3MF</button>
+  <div id="status">Pick a resort, then build.</div>
+
+  <div class="legend">
+    <span class="sw" style="background:#F2F1EC"></span><span>AMS slot 1: white (snow)</span>
+    <span class="sw" style="background:var(--green)"></span><span>Slot 2: green (easy)</span>
+    <span class="sw" style="background:var(--accent)"></span><span>Slot 3: blue (intermediate)</span>
+    <span class="sw" style="background:var(--black)"></span><span>Slot 4: black (advanced, lifts, label)</span>
+  </div>
+</aside>
+<main>
+  <canvas id="view"></canvas>
+  <div class="stats" id="stats" hidden></div>
+  <div class="attr">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · Elevation: Terrarium tiles, AWS Open Data</div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { FontLoader } from "three/addons/loaders/FontLoader.js";
+import { TextGeometry } from "three/addons/geometries/TextGeometry.js";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import * as C from "./core.js";
+{
+const $ = id => document.getElementById(id);
+const PRESETS = [
+  ["Revelstoke", [50.925, -118.170, 50.995, -118.065], "REVELSTOKE", "W"],
+];
+const OVERPASS = "https://overpass-api.de/api/interpreter";
+const TILE = (z, x, y) => `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${z}/${x}/${y}.png`;
+const status = t => $("status").textContent = t;
+const setBox = b => { $("bs").value = b[0]; $("bw").value = b[1]; $("bn").value = b[2]; $("be").value = b[3]; };
+const getBox = () => ({ s: +$("bs").value, w: +$("bw").value, n: +$("bn").value, e: +$("be").value });
+$("presets").innerHTML = PRESETS.map((p, i) => `<button class="chip" data-i="${i}">${p[0]}</button>`).join("");
+$("presets").addEventListener("click", e => { const p = PRESETS[e.target.dataset.i]; if (!p) return; setBox(p[1]); $("title").value = p[2]; $("front").value = p[3]; });
+setBox(PRESETS[0][1]);
+$("exag").addEventListener("input", () => $("exagv").textContent = (+$("exag").value).toFixed(1) + "×");
+
+async function overpass(q) {
+  const r = await fetch(OVERPASS, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+  if (!r.ok) throw new Error("OpenStreetMap server said " + r.status + ". Try again in a minute.");
+  return r.json();
+}
+$("find").addEventListener("click", async () => {
+  const name = $("q").value.trim(); if (!name) return;
+  status("Searching OpenStreetMap…"); $("results").innerHTML = "";
+  try {
+    const j = await overpass(C.resortSearchQuery(name));
+    const hits = (j.elements || []).filter(e => e.bounds);
+    if (!hits.length) { status("No mapped ski area found with that name."); return; }
+    hits.slice(0, 6).forEach(h => {
+      const b = h.bounds, pad = 0.15, dl = (b.maxlat - b.minlat) * pad, dn = (b.maxlon - b.minlon) * pad;
+      const btn = document.createElement("button"); btn.textContent = h.tags.name;
+      btn.onclick = () => { setBox([b.minlat - dl, b.minlon - dn, b.maxlat + dl, b.maxlon + dn].map(v => +v.toFixed(4))); $("title").value = h.tags.name.toUpperCase(); $("results").innerHTML = ""; status("Area set. Build when ready."); };
+      $("results").append(btn);
+    });
+    status(`Found ${hits.length}. Pick one.`);
+  } catch (err) { status(err.message); }
+});
+
+async function loadMosaic(b) {
+  const z = C.pickZoom(b), t = C.tilesFor(b, z), W = (t.tx1 - t.tx0 + 1) * 256, H = (t.ty1 - t.ty0 + 1) * 256;
+  const data = new Float32Array(W * H), cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d", { willReadFrequently: true });
+  const jobs = []; let done = 0; const total = (t.tx1 - t.tx0 + 1) * (t.ty1 - t.ty0 + 1);
+  for (let ty = t.ty0; ty <= t.ty1; ty++) for (let tx = t.tx0; tx <= t.tx1; tx++) jobs.push((async () => {
+    const r = await fetch(TILE(z, tx, ty)); if (!r.ok) throw new Error("Elevation tile failed: " + r.status);
+    const img = await createImageBitmap(await r.blob());
+    cx.drawImage(img, 0, 0); const h = C.terrariumDecode(cx.getImageData(0, 0, 256, 256).data);
+    const ox = (tx - t.tx0) * 256, oy = (ty - t.ty0) * 256;
+    for (let y = 0; y < 256; y++) data.set(h.subarray(y * 256, y * 256 + 256), (oy + y) * W + ox);
+    status(`Elevation ${++done} of ${total} tiles…`);
+  })());
+  await Promise.all(jobs);
+  return { data, W, H, tx0: t.tx0, ty0: t.ty0, z };
+}
+
+let font = null;
+async function textMesh(F, title, sub) {
+  if (!font) font = await new FontLoader().loadAsync("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json");
+  const out = { p: [], i: [] }, P = F.P, add = (txt, size, x, y) => {
+    if (!txt) return;
+    let g = new TextGeometry(txt, { font, size, height: 0.62, curveSegments: 6, bevelEnabled: false });
+    g.computeBoundingBox(); const bb = g.boundingBox;
+    const maxW = P.widthMM - 62 - x; const k = Math.min(1, maxW / (bb.max.x - bb.min.x));
+    g.scale(k, k, 1); g.computeBoundingBox();
+    g.translate(x - g.boundingBox.min.x, y - (g.boundingBox.min.y + g.boundingBox.max.y) / 2, P.plinthH - 0.02);
+    g.deleteAttribute("normal"); g.deleteAttribute("uv"); g = mergeVertices(g, 1e-4);
+    const o = out.p.length / 3; out.p.push(...g.attributes.position.array); for (const v of g.index.array) out.i.push(v + o);
+  };
+  add(title, 5.2, 6, F.y0 / 2 + 1.8);
+  add(sub, 2.4, 6, F.y0 / 2 - 3.6);
+  return out;
+}
+
+// ---------- viewer ----------
+const canvas = $("view"), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene(); scene.background = new THREE.Color("#dfe6ec");
+const camera = new THREE.PerspectiveCamera(35, 1, 1, 5000); camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, canvas); controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight("#ffffff", "#8899aa", 1.1));
+const sun = new THREE.DirectionalLight("#ffffff", 2.0); sun.position.set(-150, -60, 160); scene.add(sun);
+const group = new THREE.Group(); scene.add(group);
+function resize() { const r = canvas.parentElement.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
+addEventListener("resize", resize); resize();
+(function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
+function show(parts, F) {
+  group.clear();
+  for (const p of C.PARTS) {
+    const m = parts[p.key]; if (!m || !m.i.length) continue;
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(m.p, 3)); g.setIndex(m.i); g.computeVertexNormals();
+    group.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: p.colour, roughness: .75, flatShading: p.key === "snow" ? false : true })));
+  }
+  const W = F.P.widthMM, D = F.y0 + F.depth;
+  controls.target.set(W / 2, D / 2, 15); camera.position.set(W / 2 - W * .55, -D * .75, W * .9); controls.update();
+}
+
+let last = null;
+$("build").addEventListener("click", async () => {
+  const b = getBox(); if (!(b.n > b.s && b.e > b.w)) return status("Check the area numbers.");
+  if ((b.n - b.s) * (b.e - b.w) > 0.06) return status("That area is too big. Keep it under about 25 km across.");
+  $("build").disabled = true; $("dl").disabled = true;
+  try {
+    status("Loading runs and lifts from OpenStreetMap…");
+    const feats = C.parseOverpass(await overpass(C.overpassQuery(b)));
+    status(`Found ${feats.runs.length} runs and ${feats.lifts.length} lifts. Loading elevation…`);
+    const mos = await loadMosaic(b), samp = C.mosaicSampler(mos), k = 111320 * Math.cos((b.s + b.n) / 2 * Math.PI / 180);
+    const P = { ...C.DEFAULTS, widthMM: +$("width").value, exag: +$("exag").value, front: $("front").value };
+    status("Building the model…"); await new Promise(r => setTimeout(r, 20));
+    const F = C.makeFrame(b, (x, y) => samp(b.w + x / k, b.s + y / 110540), P);
+    const lat = ((b.s + b.n) / 2).toFixed(2), lon = (-(b.w + b.e) / 2).toFixed(2);
+    const tm = await textMesh(F, $("title").value.trim(), `${lat}°N ${lon}°W  ·  ${Math.round(F.minM)}–${Math.round(F.maxM)} m  ·  1:${F.scale.toLocaleString()}`);
+    const parts = C.buildModel(F, feats, { lifts: $("lifts").checked, legend: $("legend").checked, textMesh: tm });
+    show(parts, F); last = { parts, name: $("title").value.trim() || "Fall Line model" };
+    $("stats").hidden = false;
+    $("stats").textContent = `${P.widthMM} × ${(F.y0 + F.depth).toFixed(0)} × ${Math.max(...F.Z).toFixed(0)} mm · ${feats.runs.length} runs · ${feats.lifts.length} lifts`;
+    status("Ready. Drag to orbit, then download the 3MF."); $("dl").disabled = false;
+  } catch (err) { status(err.message || String(err)); }
+  $("build").disabled = false;
+});
+$("dl").addEventListener("click", async () => {
+  if (!last) return; status("Packing 3MF…");
+  const zip = new JSZip(), files = C.model3mfXml(last.parts, last.name);
+  for (const [k, v] of Object.entries(files)) zip.file(k, v);
+  const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = last.name.replace(/[^\w]+/g, "_").toLowerCase() + ".3mf"; a.click();
+  status("3MF saved. Open it in Bambu Studio and load white, green, blue and black into AMS slots 1 to 4.");
+});
+}
+</script>
+</body>
+</html>
