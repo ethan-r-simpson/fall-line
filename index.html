@@ -46,7 +46,7 @@ main{position:relative;display:grid;grid-template-rows:1fr auto}
 .stage{position:relative;min-height:0}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .poster{position:absolute;inset:0;display:grid;place-items:center;padding:32px}
-.poster img{max-width:100%;max-height:100%;object-fit:contain}
+.poster img{width:100%;height:100%;object-fit:contain}
 .foot{display:flex;flex-wrap:wrap;gap:6px 24px;justify-content:space-between;padding:12px 24px;font-size:14px;color:#3d5568;border-top:1px solid #c9d6df;background:var(--sky)}
 .foot strong{color:var(--ink)}
 .foot a{color:inherit}
@@ -109,7 +109,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 </aside>
 <main>
   <div class="stage">
-    <div class="poster" id="poster"><img src="assets/revelstoke.jpg" alt="Revelstoke printed in white with green, blue and black runs and red dashed lifts"></div>
+    <div class="poster" id="poster"><img src="assets/revelstoke.webp" alt="Revelstoke printed in white with green, blue and black runs and red dashed lifts"></div>
     <canvas id="view" hidden></canvas>
   </div>
   <div class="foot">
@@ -158,7 +158,8 @@ function showSlots(used) {
     if (segVal("scheme") === "eu") keys.delete("green");
     used = C.PARTS.filter(p => keys.has(p.key)).map((p, n) => ({ ...p, slot: n + 1 }));
   }
-  const what = k => [k === "snow" ? "snow" : S.uses[k], k === lift ? "lifts" : "", k === "black" ? "name and legend" : ""].filter(Boolean).join(", ");
+  const what = k => { const a = [k === "snow" ? "snow" : S.uses[k], k === lift ? "lifts" : "", k === "black" ? "the name and legend" : ""].filter(Boolean);
+    return a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0]; };
   $("slots").innerHTML = used.map(p => `<div class="slot"><span class="sw" style="background:${p.colour}"></span><span>Slot ${p.slot}: ${p.label.toLowerCase()} for ${what(p.key)}</span></div>`).join("");
   const w = $("warn"); w.hidden = used.length <= 4;
   w.textContent = `This model uses ${used.length} colours and one AMS holds 4, so you can set lifts to black, add a second AMS or swap filament by hand.`;
