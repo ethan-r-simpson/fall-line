@@ -32,7 +32,16 @@ input[type=range]{width:100%;accent-color:#fff}
 .ghost{background:transparent;border:1px solid var(--line);border-radius:8px;color:#fff;padding:0 16px;min-height:44px;cursor:pointer}
 .ghost:hover{border-color:#fff}
 .results{display:grid;gap:6px;margin-top:8px}
-.results button{text-align:left;background:var(--ink2);border:1px solid var(--line);color:#fff;border-radius:8px;padding:10px 12px;cursor:pointer}
+.results button{text-align:left;background:var(--ink2);border:1px solid var(--line);color:#fff;border-radius:8px;padding:12px 14px;min-height:52px;cursor:pointer;touch-action:manipulation}
+.results button:hover,.results button:focus-visible{border-color:#fff}
+.results button small{display:block;color:var(--muted);font-size:13px}
+.picked{margin-top:10px;padding:14px;border:2px solid #fff;border-radius:10px;background:var(--ink2)}
+.picked .lbl{margin:0 0 2px;color:var(--muted)}
+.picked strong{display:block;font-size:18px;line-height:1.25}
+.picked span{display:block;color:var(--muted);font-size:14px}
+.picked .go{margin-top:12px}
+.picked #pickstatus{margin-top:8px}
+.go:disabled{opacity:.6;cursor:wait}
 .presets{margin-top:10px;font-size:14px;color:var(--muted)}
 .presets button{background:none;border:0;color:#fff;text-decoration:underline;padding:4px 2px;cursor:pointer;font-size:14px}
 details{margin-top:12px}summary{cursor:pointer;color:var(--muted);font-size:14px}
@@ -76,6 +85,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
     <button class="ghost" id="find">Search</button>
   </div>
   <div class="results" id="results"></div>
+  <div class="picked" id="picked" hidden>
+    <div class="lbl">Selected resort</div>
+    <strong id="pickname"></strong>
+    <span id="pickwhere"></span>
+    <button class="go" id="buildnow">Build this resort</button>
+    <span id="pickstatus" role="status"></span>
+  </div>
   <div class="presets">Try a saved demo: <span id="presets"></span></div>
   <label for="title">Name on the print</label>
   <input id="title" type="text" value="REVELSTOKE">
@@ -164,7 +180,7 @@ import * as C from "./core.js?v=12";
 import { lidarSampler } from "./elev.js?v=12";
 {
 const $ = id => document.getElementById(id);
-const status = t => $("status").textContent = t;
+const status = t => { $("status").textContent = t; const p = $("pickstatus"); if (p) p.textContent = t; };
 const PRESETS = [
   ["Revelstoke", [50.936, -118.170, 50.994, -118.064], "REVELSTOKE", "W", "presets/revelstoke.json"],
 ];
@@ -179,7 +195,7 @@ for (const id of ["scheme", "liftc", "front", "legend", "frame", "exagmode"]) $(
 const setBox = b => { $("bs").value = b[0]; $("bw").value = b[1]; $("bn").value = b[2]; $("be").value = b[3]; };
 const getBox = () => ({ s: +$("bs").value, w: +$("bw").value, n: +$("bn").value, e: +$("be").value });
 let preset = null; // saved runs for a demo resort, so it works when the map servers are busy
-const usePreset = i => { const p = PRESETS[i]; setBox(p[1]); $("title").value = p[2]; setSeg("front", p[3]); preset = { box: p[1].join(), file: p[4], name: p[0] }; };
+const usePreset = i => { const p = PRESETS[i]; setBox(p[1]); $("title").value = p[2]; setSeg("front", p[3]); preset = { box: p[1].join(), file: p[4], name: p[0] }; showPicked(p[0], "British Columbia, Canada, saved demo"); $("results").innerHTML = ""; };
 $("presets").innerHTML = PRESETS.map((p, i) => `<button data-i="${i}">${p[0]}</button>`).join(", ");
 $("presets").addEventListener("click", e => { if (PRESETS[e.target.dataset.i]) { usePreset(e.target.dataset.i); status(`${PRESETS[e.target.dataset.i][0]} is loaded, so you can build the model now.`); } });
 usePreset(0);
@@ -210,24 +226,33 @@ async function overpass(q) {
   throw new Error("The OpenStreetMap servers didn't answer, so please try again in a minute.");
 }
 // search the saved list of ski areas first, and ask OpenStreetMap only when the list has no match
-let AREAS = null;
+let AREAS = null, typing;
 const country = cc => { try { return cc ? new Intl.DisplayNames(["en"], { type: "region" }).of(cc) : ""; } catch (err) { return cc; } };
 const fold = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 async function areaList() {
   if (!AREAS) { const j = await (await fetch("ski_areas.json")).json(); AREAS = j.areas.map(a => ({ a, k: fold(a.join(" ")), n: fold(a[0]) })); }
   return AREAS;
 }
-function pickArea(name, b) {
+let lastQ = "";
+function showPicked(name, where) {
+  $("pickname").textContent = name; $("pickwhere").textContent = where || "";
+  $("picked").hidden = false;
+}
+function pickArea(name, b, where) {
+  clearTimeout(typing); lastQ = name; $("q").value = name; $("q").blur();
+  showPicked(name, where);
   const dl = Math.max((b[2] - b[0]) * .15, .004), dn = Math.max((b[3] - b[1]) * .15, .006);
   setBox([b[0] - dl, b[1] - dn, b[2] + dl, b[3] + dn].map(v => +v.toFixed(4)));
   $("title").value = name.split(/,| - /)[0].trim().toUpperCase(); $("results").innerHTML = ""; preset = null;
-  status("The area is set, so you can build the model now.");
+  status(`${name} is selected, so you can build it now.`);
 }
 function showHits(hits) {
   $("results").innerHTML = "";
   for (const h of hits) {
-    const btn = document.createElement("button"); btn.textContent = h.label;
-    btn.onclick = () => pickArea(h.name, h.box); $("results").append(btn);
+    const btn = document.createElement("button"); btn.type = "button";
+    const t = document.createElement("strong"); t.textContent = h.name;
+    const m = document.createElement("small"); m.textContent = h.where || "";
+    btn.append(t, m); btn.onclick = () => pickArea(h.name, h.box, h.where); $("results").append(btn);
   }
 }
 async function searchList(q) {
@@ -236,7 +261,7 @@ async function searchList(q) {
   return list.filter(r => words.every(w => r.k.includes(w)))
     .sort((x, y) => (y.n.startsWith(words[0]) - x.n.startsWith(words[0])) || (y.a[7] - x.a[7]))
     .slice(0, 8).map(({ a }) => ({ name: a[0], box: [a[3], a[4], a[5], a[6]],
-      label: `${a[0]}, ${[a[2], country(a[1])].filter(Boolean).join(", ")}, ${a[7]} runs` }));
+      where: `${[a[2], country(a[1])].filter(Boolean).join(", ")}, ${a[7]} runs`, label: a[0] }));
 }
 // last resort when every Overpass server is busy: read the area straight from the OpenStreetMap API
 // and shape it like an Overpass answer (ways and relations with their geometry)
@@ -254,7 +279,7 @@ async function osmMap(b) {
   return { elements: out };
 }
 $("find").addEventListener("click", async () => {
-  const name = $("q").value.trim(); if (!name) return;
+  const name = $("q").value.trim(); if (!name) return; clearTimeout(typing); lastQ = name;
   status("Searching the ski area list…"); $("results").innerHTML = "";
   try {
     const hits = await searchList(name);
@@ -268,9 +293,8 @@ $("find").addEventListener("click", async () => {
     status(`Found ${els.length} ski areas with that name, so pick the one you want.`);
   } catch (err) { status(err.message); }
 });
-let typing;
 $("q").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(async () => {
-  const q = $("q").value.trim(); if (q.length < 3) return;
+  const q = $("q").value.trim(); if (q.length < 3 || q === lastQ) return; lastQ = q;
   try { const hits = await searchList(q); if (hits.length) showHits(hits); } catch (err) { /* wait for Search */ }
 }, 200); });
 $("q").addEventListener("keydown", e => { if (e.key === "Enter") $("find").click(); });
@@ -391,16 +415,18 @@ async function makeModel() {
   $("dl").disabled = false; $("edit").disabled = false;
 }
 
+$("buildnow").addEventListener("click", () => $("build").click());
 $("build").addEventListener("click", async () => {
   const b = getBox(); if (!(b.n > b.s && b.e > b.w)) return status("The map area edges don't line up, so please check them.");
   if ((b.n - b.s) * (b.e - b.w) > 0.06) return status("That area is too big, so keep it under about 25 km across.");
-  $("build").disabled = true; $("dl").disabled = true; $("edit").disabled = true;
+  $("build").disabled = true; $("buildnow").disabled = true; $("dl").disabled = true; $("edit").disabled = true;
   try {
     const key = areaKey(b);
     if (!cache || cache.key !== key) cache = { key, area: b, feats: await loadArea(b) };
     await makeModel();
+    if (matchMedia("(max-width:860px)").matches) document.querySelector("main").scrollIntoView({ behavior: "smooth" });
   } catch (err) { status(err.message || String(err)); }
-  $("build").disabled = false;
+  $("build").disabled = false; $("buildnow").disabled = false;
 });
 
 // ---------- run editor ----------
