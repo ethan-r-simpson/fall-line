@@ -72,7 +72,7 @@ export async function lidarSampler(box) {
   const inUS = (lat < 49 && lon < -95) || (lat < 45.3 && lon >= -95) || (lon < -141 && lat > 51) || lat < 25;
   for (const [name, credit, fn] of [["Natural Resources Canada HRDEM", "Natural Resources Canada HRDEM lidar (Open Government Licence, Canada) where it covers the area, and Terrarium tiles elsewhere", canada], ["USGS 3DEP", "USGS 3D Elevation Program lidar where it covers the area, and Terrarium tiles elsewhere", usa]]) {
     if (fn === usa && !inUS) continue;
-    try { const s = await fn(box); if (s && coverage(s, box) > 0.3) return { sampler: s, name, credit }; } catch (err) { /* try the next source */ }
+    try { const s = await fn(box); if (s && coverage(s, box) > 0.3) return { sampler: s, name, credit, resM: Math.max(2, km * 1000 / 1600) }; } catch (err) { /* try the next source */ }
   }
   return null;
 }

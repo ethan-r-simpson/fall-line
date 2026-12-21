@@ -98,8 +98,12 @@ export function makeFrame(bbox, elevAtLocal, P) {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const [x, y] = V.inv(i / (nx - 1) * V.uw, j / (ny - 1) * V.vh); g[j * nx + i] = elevAtLocal(x, y);
   }
-  const smoothM = P.smoothM === "auto" ? Math.min(35, Math.max(8, V.uw / 200)) : P.smoothM;
-  g = blur(g, nx, ny, Math.max(0, Math.round(smoothM * s / P.gridMM / 1.7)));
+  // Smoothing: wide enough to hide the elevation source's steps and noise, and at least about 1 mm on the
+  // print at the Smooth setting, because the height boost makes small bumps stand out.
+  const lvl = P.smoothLevel ?? 1;
+  const smoothM = P.smoothM === "auto" ? Math.max(2 * (P.srcResM || 30), V.uw / 250) * lvl : P.smoothM;
+  const sigmaCells = Math.max(smoothM * s / P.gridMM, 3 * lvl);
+  g = blur(g, nx, ny, Math.max(1, Math.round(sigmaCells / 1.2)));
   let lo = Infinity, hi = -Infinity; for (const v of g) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
   // auto height boost: small hills get more lift so the relief reads, big mountains stay near true shape
   const exag = P.exag === "auto" ? autoExag((hi - lo) * s, P.widthMM) : P.exag;
@@ -119,7 +123,7 @@ class MeshB { constructor() { this.p = []; this.i = []; }
   v(x, y, z) { this.p.push(x, y, z); return this.p.length / 3 - 1; }
   t(a, b, c) { this.i.push(a, b, c); }
   q(a, b, c, d) { this.t(a, b, c); this.t(a, c, d); }
-  append(m) { const o = this.p.length / 3; this.p.push(...m.p); for (const k of m.i) this.i.push(k + o); return this; }
+  append(m) { const o = this.p.length / 3; for (const x of m.p) this.p.push(x); for (const k of m.i) this.i.push(k + o); return this; }
 }
 export function terrainSolid(F) {
   const { nx, ny, Z, gx, gy, y0, P } = F, m = new MeshB();

@@ -132,6 +132,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
     <label for="exag">Boost <span id="exagv">1.3×</span></label>
     <input id="exag" type="range" min="1" max="4" step="0.1" value="1.3">
   </div>
+  <div class="lbl">Terrain</div>
+  <div class="seg" id="smooth" role="group" aria-label="Terrain smoothing">
+    <button data-v="1" aria-pressed="true">Smooth</button><button data-v="0.6" aria-pressed="false">Balanced</button><button data-v="0.3" aria-pressed="false">Detailed</button>
+  </div>
   <div class="lbl">Legend on the front strip</div>
   <div class="seg" id="legend" role="group" aria-label="Legend">
     <button data-v="on" aria-pressed="true">Show</button><button data-v="off" aria-pressed="false">Hide</button>
@@ -177,8 +181,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { FontLoader } from "three/addons/loaders/FontLoader.js";
 import { TextGeometry } from "three/addons/geometries/TextGeometry.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import * as C from "./core.js?v=12";
-import { lidarSampler } from "./elev.js?v=12";
+import * as C from "./core.js?v=13";
+import { lidarSampler } from "./elev.js?v=13";
 {
 const $ = id => document.getElementById(id);
 const status = t => { $("status").textContent = t; const p = $("pickstatus"); if (p) p.textContent = t; };
@@ -191,7 +195,7 @@ const TILE = (z, x, y) => `https://elevation-tiles-prod.s3.amazonaws.com/terrari
 // segmented controls
 const segVal = id => $(id).querySelector("[aria-pressed=true]").dataset.v;
 const setSeg = (id, v) => $(id).querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
-for (const id of ["scheme", "liftc", "front", "legend", "frame", "exagmode"]) $(id).addEventListener("click", e => { if (e.target.dataset.v) { setSeg(id, e.target.dataset.v); showSlots(); $("exagrow").hidden = segVal("exagmode") === "auto"; } });
+for (const id of ["scheme", "liftc", "front", "legend", "frame", "exagmode", "smooth"]) $(id).addEventListener("click", e => { if (e.target.dataset.v) { setSeg(id, e.target.dataset.v); showSlots(); $("exagrow").hidden = segVal("exagmode") === "auto"; } });
 
 const setBox = b => { $("bs").value = b[0]; $("bw").value = b[1]; $("bn").value = b[2]; $("be").value = b[3]; };
 const getBox = () => ({ s: +$("bs").value, w: +$("bw").value, n: +$("bn").value, e: +$("be").value });
@@ -308,7 +312,7 @@ async function loadMosaic(b) {
     let r;
     try { r = await fetch(TILE(z, tx, ty)); } catch (err) { throw new Error("The elevation server didn't answer, so please try again in a minute."); }
     if (!r.ok) throw new Error("The elevation server returned an error " + r.status + ", so please try again later.");
-    const img = await createImageBitmap(await r.blob());
+    const img = await createImageBitmap(await r.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
     cx.drawImage(img, 0, 0); const h = C.terrariumDecode(cx.getImageData(0, 0, 256, 256).data);
     const ox = (tx - t.tx0) * 256, oy = (ty - t.ty0) * 256;
     for (let y = 0; y < 256; y++) data.set(h.subarray(y * 256, y * 256 + 256), (oy + y) * W + ox);
@@ -329,7 +333,7 @@ async function textMesh(F, title, sub, legendW) {
     g.scale(k, k, 1); g.computeBoundingBox();
     g.translate(x - g.boundingBox.min.x, y - (g.boundingBox.min.y + g.boundingBox.max.y) / 2, P.plinthH - 0.02);
     g.deleteAttribute("normal"); g.deleteAttribute("uv"); g = mergeVertices(g, 1e-4);
-    const o = out.p.length / 3; out.p.push(...g.attributes.position.array); for (const v of g.index.array) out.i.push(v + o);
+    const o = out.p.length / 3; for (const x of g.attributes.position.array) out.p.push(x); for (const v of g.index.array) out.i.push(v + o);
   };
   add(title, 5.2, 6, F.y0 / 2 + 1.8);
   add(sub, 2.4, 6, F.y0 / 2 - 3.6);
@@ -388,8 +392,10 @@ async function loadElevation(box) {
   const mos = await loadMosaic(box), base = C.mosaicSampler(mos);
   status("Checking for lidar elevation…");
   const lid = await lidarSampler(box);
-  if (!lid) return { name: "Terrarium tiles", credit: "Terrarium tiles on AWS Open Data", at: base };
-  return { name: lid.name, credit: lid.credit, at: (lon, lat) => { const v = lid.sampler(lon, lat); return Number.isFinite(v) ? v : base(lon, lat); } };
+  // Terrarium's source data is about 30 m in most places, and finer zooms only repeat it in steps
+  const tileM = 156543 * Math.cos((box.s + box.n) / 2 * Math.PI / 180) / 2 ** mos.z, resM = Math.max(30, tileM);
+  if (!lid) return { name: "Terrarium tiles", credit: "Terrarium tiles on AWS Open Data", resM, at: base };
+  return { name: lid.name, credit: lid.credit, resM: lid.resM || 5, at: (lon, lat) => { const v = lid.sampler(lon, lat); return Number.isFinite(v) ? v : base(lon, lat); } };
 }
 
 async function makeModel() {
@@ -398,7 +404,7 @@ async function makeModel() {
   const box = segVal("frame") === "fit" ? (C.fitBox(feats) || cache.area) : cache.area, bk = areaKey(box);
   if (!cache.elev || cache.elevKey !== bk) { status(`Found ${feats.runs.length} runs and ${feats.lifts.length} lifts, and now loading elevation…`); cache.elev = await loadElevation(box); cache.elevKey = bk; }
   const k = 111320 * Math.cos((box.s + box.n) / 2 * Math.PI / 180);
-  const P = { ...C.DEFAULTS, widthMM: +$("width").value, exag: segVal("exagmode") === "auto" ? "auto" : +$("exag").value, front: segVal("front") };
+  const P = { ...C.DEFAULTS, widthMM: +$("width").value, exag: segVal("exagmode") === "auto" ? "auto" : +$("exag").value, front: segVal("front"), srcResM: cache.elev.resM || 30, smoothLevel: +segVal("smooth") };
   status("Building the model now…"); await new Promise(r => setTimeout(r, 20));
   const F = C.makeFrame(box, (x, y) => cache.elev.at(box.w + x / k, box.s + y / 110540), P);
   const la = (box.s + box.n) / 2, lo = (box.w + box.e) / 2;
@@ -411,7 +417,7 @@ async function makeModel() {
   const side = { W: "west", S: "south", E: "east", N: "north" }[P.front];
   const unrated = feats.runs.filter(r => r.diff === "unrated").length;
   $("stats").innerHTML = ""; const st = document.createElement("strong"); st.textContent = last.name; $("stats").append(st,
-    ` viewed from the ${side} at ${P.widthMM} × ${(F.y0 + F.depth).toFixed(0)} × ${Math.max(...F.Z).toFixed(0)} mm and ${F.exag.toFixed(1)}× height, with ${feats.runs.length} runs, ${feats.lifts.length} lifts and elevation from ${cache.elev.name}`);
+    ` viewed from the ${side} at ${P.widthMM} × ${(F.y0 + F.depth).toFixed(0)} × ${F.Z.reduce((a, z) => z > a ? z : a, 0).toFixed(0)} mm and ${F.exag.toFixed(1)}× height, with ${feats.runs.length} runs, ${feats.lifts.length} lifts and elevation from ${cache.elev.name}`);
   $("elevcredit").textContent = cache.elev.credit || cache.elev.name;
   const note = unrated ? (unrated === 1 ? " One run has no rating yet, so you can rate it with Fix runs on a map." : ` ${unrated} runs have no rating yet, so you can rate them with Fix runs on a map.`) : "";
   status((renderer ? "Your model is ready, so drag to turn it and download the 3MF when you like it." : "Your model is ready to download, although this browser can't show it in 3D.") + note);
