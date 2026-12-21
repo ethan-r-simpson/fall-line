@@ -1,14 +1,25 @@
 // Fall Line core: heightmap + ski runs/lifts -> multicolour printable meshes -> 3MF.
 // Pure functions, no DOM, so they run in the browser and in Node tests.
 
-export const PARTS = [
-  { key: "snow", slot: 1, colour: "#F2F1EC", label: "Snow" },
-  { key: "green", slot: 2, colour: "#1E9E4A", label: "Easy" },
-  { key: "blue", slot: 3, colour: "#1565C0", label: "Intermediate" },
-  { key: "black", slot: 4, colour: "#161616", label: "Advanced, expert, lifts, text" },
+export const PARTS = [ // print order; AMS slots are given in this order to the colours a model uses
+  { key: "snow", colour: "#F2F1EC", label: "White", use: "snow" },
+  { key: "green", colour: "#1E9E4A", label: "Green" },
+  { key: "blue", colour: "#1565C0", label: "Blue" },
+  { key: "red", colour: "#D3302F", label: "Red" },
+  { key: "black", colour: "#161616", label: "Black" },
 ];
-export const DIFF = { novice: "green", easy: "green", intermediate: "blue", advanced: "black", expert: "black", freeride: "black", extreme: "black" };
-
+// Trail rating schemes: OSM piste:difficulty -> print colour, plus legend symbols
+export const SCHEMES = {
+  na: { name: "North America",
+    diff: { novice: "green", easy: "green", intermediate: "blue", advanced: "black", expert: "black", freeride: "black", extreme: "black" },
+    uses: { green: "easy runs", blue: "intermediate runs", black: "advanced and expert runs" },
+    legend: [["green", "circle"], ["blue", "square"], ["black", "diamond"], ["black", "double"]] },
+  eu: { name: "Europe",
+    diff: { novice: "green", easy: "blue", intermediate: "red", advanced: "black", expert: "black", freeride: "black", extreme: "black" },
+    uses: { green: "beginner runs", blue: "easy runs", red: "intermediate runs", black: "difficult runs" },
+    legend: [["green", "circle"], ["blue", "circle"], ["red", "circle"], ["black", "circle"]] },
+};
+export const DIFF = SCHEMES.na.diff;
 export const DEFAULTS = { widthMM: 140, exag: 1.3, baseMM: 4, plinthMM: 13, plinthH: 6, gridMM: 0.5, smoothM: 35,
   runW: 1.0, runH: 0.6, liftW: 0.6, liftH: 0.9, front: "W" };
 
@@ -182,31 +193,41 @@ export const symbols = {
 };
 
 // features: {runs:[{diff, pts:[[lon,lat],...]}], lifts:[[[lon,lat],...]]}
+// opts: scheme ("na"|"eu"), liftColour ("red"|"black"|"none"), legend (bool), textMesh
 export function buildModel(F, features, opts = {}) {
-  const P = F.P, parts = { snow: terrainSolid(F), green: new MeshB(), blue: new MeshB(), black: new MeshB() };
-  const order = { green: 0, blue: 1, black: 2 };
-  const runs = [...features.runs].sort((a, b) => order[DIFF[a.diff] || "blue"] - order[DIFF[b.diff] || "blue"]);
-  for (const r of runs) ribbon(F, r.pts.map(p => F.toMM(...p)), P.runW, P.runH + (DIFF[r.diff] === "black" ? 0.05 : 0), parts[DIFF[r.diff] || "blue"]);
-  if (opts.lifts !== false) for (const l of features.lifts) {
+  const P = F.P, S = SCHEMES[opts.scheme || "na"], liftC = opts.liftColour || "red";
+  const parts = { snow: terrainSolid(F), green: new MeshB(), blue: new MeshB(), red: new MeshB(), black: new MeshB() };
+  const rank = { green: 0, blue: 1, red: 2, black: 3 };
+  const col = r => S.diff[r.diff] || (opts.scheme === "eu" ? "red" : "blue");
+  const runs = [...features.runs].sort((a, b) => rank[col(a)] - rank[col(b)]);
+  for (const r of runs) ribbon(F, r.pts.map(p => F.toMM(...p)), P.runW, P.runH + rank[col(r)] * 0.02, parts[col(r)]);
+  if (liftC !== "none") for (const l of features.lifts) {
     const mm = l.map(p => F.toMM(...p));
-    for (const d of dashes(mm)) ribbon(F, d, P.liftW, P.liftH, parts.black);
+    for (const d of dashes(mm)) ribbon(F, d, P.liftW, P.liftH, parts[liftC]);
     for (const e of [mm[0], mm[mm.length - 1]]) if (inside(F, e[0], e[1], 1)) {
-      const z = F.zAt(e[0], e[1]); flatShape(symbols.circle(e[0], e[1], P.liftW * 1.4), z - 0.02, z + P.liftH, parts.black);
+      const z = F.zAt(e[0], e[1]); flatShape(symbols.circle(e[0], e[1], P.liftW * 1.4), z - 0.02, z + P.liftH, parts[liftC]);
     }
   }
   if (opts.legend !== false) {
     const W = P.widthMM, yc = F.y0 / 2, z0 = P.plinthH - 0.02, z1 = P.plinthH + 0.6;
-    flatShape(symbols.circle(W - 46, yc, 2.2), z0, z1, parts.green);
-    flatShape(symbols.square(W - 35, yc, 2.2), z0, z1, parts.blue);
-    flatShape([...symbols.diamond(W - 24, yc, 2.2), ...symbols.double(W - 10, yc, 2.2)], z0, z1, parts.black);
+    let x = W - 6 - 2.2;
+    const used = new Set(runs.map(col));
+    const items = S.legend.filter(([c]) => opts.scheme !== "eu" || used.has(c)).reverse();
+    for (const [c, shape] of items) { flatShape(symbols[shape](shape === "double" ? x - 1.6 : x, yc, 2.2), z0, z1, parts[c]); x -= shape === "double" ? 13 : 10; }
+    if (liftC !== "none") { // a short dashed bar for lifts
+      for (let k = 0; k < 3; k++) flatShape([[[x - 4 + k * 3, yc - 0.5], [x - 2 + k * 3, yc - 0.5], [x - 2 + k * 3, yc + 0.5], [x - 4 + k * 3, yc + 0.5]]], z0, z1, parts[liftC]);
+    }
   }
   if (opts.textMesh) parts.black.append(opts.textMesh);
   return parts;
 }
+export function slotsFor(parts) { // [{key, slot, colour, label}] for the colours this model uses
+  return PARTS.filter(p => parts[p.key] && parts[p.key].i.length).map((p, n) => ({ ...p, slot: n + 1 }));
+}
 
 // ---------- 3MF ----------
 export function model3mfXml(parts, name = "Fall Line model") {
-  const keys = PARTS.map(p => p.key).filter(k => parts[k] && parts[k].i.length);
+  const used = slotsFor(parts), keys = used.map(p => p.key);
   const f = x => (Math.round(x * 1000) / 1000).toString();
   let objs = "", comps = "", cfg = "";
   keys.forEach((k, n) => {
@@ -215,7 +236,7 @@ export function model3mfXml(parts, name = "Fall Line model") {
     for (let a = 0; a < m.i.length; a += 3) t += `<triangle v1="${m.i[a]}" v2="${m.i[a + 1]}" v3="${m.i[a + 2]}"/>`;
     objs += `<object id="${id}" type="model" name="${k}"><mesh><vertices>${v}</vertices><triangles>${t}</triangles></mesh></object>`;
     comps += `<component objectid="${id}"/>`;
-    const slot = PARTS.find(p => p.key === k).slot;
+    const slot = used[n].slot;
     cfg += `<part id="${id}" subtype="normal_part"><metadata key="name" value="${k}"/><metadata key="extruder" value="${slot}"/></part>`;
   });
   const pid = keys.length + 1, esc = s => s.replace(/[<&"]/g, c => ({ "<": "&lt;", "&": "&amp;", '"': "&quot;" }[c]));

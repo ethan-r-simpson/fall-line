@@ -16,7 +16,7 @@ import manifold3d as m3d
 import trimesh
 
 COLOURS = {  # part name -> (AMS slot, display colour)
-    "snow": (1, "#F2F1EC"), "green": (2, "#1E9E4A"), "blue": (3, "#1565C0"), "black": (4, "#161616"),
+    "snow": (1, "#F2F1EC"), "green": (2, "#1E9E4A"), "blue": (3, "#1565C0"), "red": (4, "#D3302F"), "black": (5, "#161616"),
 }
 DIFF_TO_COLOUR = {"novice": "green", "easy": "green", "intermediate": "blue",
                   "advanced": "black", "expert": "black", "freeride": "black", "extreme": "black"}
@@ -192,24 +192,25 @@ def build(H, res_m, runs, lifts, P=Params(), front="S", title="", subtitle=""):
         g = unary_union(by[c]).intersection(area).difference(taken.buffer(0.15))
         geo[c] = g; taken = unary_union([taken, g])
     parts = {c: drape_prism(geo[c], T, P.run_h, P.embed) for c in ("green", "blue", "black")}
-    lift_m = drape_prism(lift_geo, T, P.lift_h, P.embed)
+    parts["red"] = drape_prism(lift_geo, T, P.lift_h, P.embed)
     # plinth text + legend (flat, raised)
     ph = P.plinth_h; yc = T.y0 / 2
     t1 = text_polys(title, 6, yc + 2.0, 5.2)
     t2 = text_polys(subtitle, 6, yc - 3.6, 2.6, weight="normal")
     leg = {"green": symbol("circle", W - 46, yc, 2.2), "blue": symbol("square", W - 35, yc, 2.2),
-           "black": unary_union([symbol("diamond", W - 24, yc, 2.2), symbol("double", W - 10, yc, 2.2)])}
+           "black": unary_union([symbol("diamond", W - 24, yc, 2.2), symbol("double", W - 10, yc, 2.2)]),
+           "red": unary_union([box(W - 63 + k * 3, yc - 0.5, W - 61 + k * 3, yc + 0.5) for k in range(3)])}
     text_m = flat_prism(unary_union([t1, t2]), ph - P.embed, ph + P.text_h)
     for c, g in leg.items():
         pm = flat_prism(g, ph - P.embed, ph + P.text_h)
         parts[c] = pm if parts[c] is None else parts[c] + pm
-    black_all = [x for x in (parts["black"], lift_m, text_m) if x is not None]
+    black_all = [x for x in (parts["black"], text_m) if x is not None]
     parts["black"] = sum(black_all[1:], black_all[0])
     snow = T.solid()
-    for c in ("green", "blue", "black"):
+    for c in ("green", "blue", "red", "black"):
         if parts[c] is not None: snow = snow - parts[c]
     parts["snow"] = snow
-    meshes = {c: from_manifold(parts[c]) for c in ("snow", "green", "blue", "black") if parts[c] is not None}
+    meshes = {c: from_manifold(parts[c]) for c in ("snow", "green", "blue", "red", "black") if parts[c] is not None}
     info = dict(size_mm=(round(W, 1), round(T.y0 + T.depth_mm, 1), round(float(T.Z.max()), 1)),
                 hmin=T.hmin, hmax=T.hmax, scale=f"1:{round(1000 / T.s):,}")
     return meshes, info
@@ -222,7 +223,7 @@ def write_3mf(meshes, path, name="Fall Line model"):
         t = "".join(f'<triangle v1="{a}" v2="{b}" v3="{d}"/>' for a, b, d in m.faces)
         objs.append(f'<object id="{i}" type="model" name="{c}"><mesh><vertices>{v}</vertices><triangles>{t}</triangles></mesh></object>')
         comps.append(f'<component objectid="{i}"/>')
-        slot = COLOURS[c][0]
+        slot = i
         settings.append(f'<part id="{i}" subtype="normal_part"><metadata key="name" value="{c}"/><metadata key="extruder" value="{slot}"/></part>')
     pid = len(meshes) + 1
     model = ('<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" '

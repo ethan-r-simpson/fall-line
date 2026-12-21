@@ -4,7 +4,7 @@ import bpy
 from mathutils import Vector
 out, prefix = sys.argv[1], sys.argv[2]
 views = sys.argv[3].split(",") if len(sys.argv) > 3 else ["hero", "top", "low"]
-COL = {"snow": (0.80, 0.80, 0.78), "green": (0.02, 0.36, 0.09), "blue": (0.01, 0.13, 0.55), "black": (0.012, 0.012, 0.012)}
+COL = {"snow": (0.80, 0.80, 0.78), "green": (0.02, 0.36, 0.09), "blue": (0.01, 0.13, 0.55), "red": (0.62, 0.03, 0.03), "black": (0.012, 0.012, 0.012)}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = 96; sc.cycles.use_denoising = True

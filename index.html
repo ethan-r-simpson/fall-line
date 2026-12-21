@@ -4,81 +4,118 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fall Line: 3D ski map maker</title>
+<meta name="description" content="Turn any ski resort into a multicolour 3D print, with every run raised in its trail rating colour.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#0e2233;--muted:#5b6b78;--line:#d9e1e7;--bg:#f4f7f9;--panel:#fff;--accent:#1565c0;--green:#1e9e4a;--black:#161616}
+:root{--ink:#0b1e2d;--ink2:#14304a;--line:#28465f;--muted:#a9bccb;--snow:#f2f1ec;--sky:#dfe8ee;--blue:#1565c0;--green:#1e9e4a;--red:#d3302f;--black:#161616}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;font:15px/1.5 Archivo,system-ui,sans-serif;color:var(--ink);background:var(--bg);height:100vh;display:grid;grid-template-columns:340px 1fr;overflow:hidden}
-aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:20px 20px 28px}
-h1{font-size:26px;line-height:1.05;margin:0 0 4px;font-weight:800}
-.sub{color:var(--muted);margin:0 0 18px}
-label{display:block;font-weight:600;margin:14px 0 6px;font-size:14px}
+html,body{height:100%}
+body{margin:0;font:16px/1.5 Archivo,system-ui,sans-serif;color:var(--ink);background:var(--sky);display:grid;grid-template-columns:400px minmax(0,1fr);overflow:hidden}
+aside{background:var(--ink);color:#fff;overflow-y:auto;padding:28px 28px 32px}
+h1{font-size:44px;line-height:1.02;margin:0;font-weight:800;letter-spacing:-.01em}
+.lead{color:var(--muted);margin:10px 0 26px;font-size:16px}
+h2{font-size:17px;font-weight:600;margin:26px 0 10px;padding-top:20px;border-top:1px solid var(--line)}
+h2:first-of-type{border-top:0;padding-top:0}
+label,.lbl{display:block;font-size:14px;color:var(--muted);margin:12px 0 6px}
 input,select,button{font:inherit;font-size:16px;color:inherit}
-input[type=text],input[type=number],select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
-input[type=range]{width:100%}
+input[type=text],input[type=number]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--ink2);color:#fff}
+input::placeholder{color:#7f95a6}
+input[type=range]{width:100%;accent-color:#fff}
 .row{display:flex;gap:8px}.row>*{flex:1}
-.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;cursor:pointer;font-size:14px}
-.chip:hover{border-color:var(--accent)}
-.btn{width:100%;margin-top:18px;padding:12px;border:0;border-radius:10px;background:var(--ink);color:#fff;font-weight:700;cursor:pointer;min-height:44px}
-.btn.alt{background:var(--accent)}
-.btn:disabled{opacity:.45;cursor:default}
-.check{display:flex;align-items:center;gap:8px;font-weight:400;margin:8px 0}
-#status{margin-top:14px;font-size:14px;color:var(--muted);min-height:2.6em}
-.legend{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:14px;margin-top:16px}
-.sw{width:18px;height:18px;border-radius:4px;border:1px solid #0002}
-main{position:relative}
-canvas{display:block;width:100%;height:100%}
-.stats{position:absolute;left:16px;bottom:14px;background:#ffffffd9;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px}
-.attr{position:absolute;right:12px;bottom:10px;font-size:12px;color:var(--muted)}
-.attr a{color:inherit}
-.results{margin-top:6px;display:grid;gap:4px}
-.results button{text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 10px;cursor:pointer;font-size:14px}
-@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:55vh auto;height:auto;overflow:auto}aside{order:2;border:0}main{order:1;height:55vh}}
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;background:transparent;border:0;color:#fff;padding:10px 6px;min-height:44px;cursor:pointer;font-size:15px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);font-weight:600}
+.find{display:flex;gap:8px}.find input{flex:1}
+.ghost{background:transparent;border:1px solid var(--line);border-radius:8px;color:#fff;padding:0 16px;min-height:44px;cursor:pointer}
+.ghost:hover{border-color:#fff}
+.results{display:grid;gap:6px;margin-top:8px}
+.results button{text-align:left;background:var(--ink2);border:1px solid var(--line);color:#fff;border-radius:8px;padding:10px 12px;cursor:pointer}
+.presets{margin-top:10px;font-size:14px;color:var(--muted)}
+.presets button{background:none;border:0;color:#fff;text-decoration:underline;padding:4px 2px;cursor:pointer;font-size:14px}
+details{margin-top:12px}summary{cursor:pointer;color:var(--muted);font-size:14px}
+.go{width:100%;margin-top:26px;padding:14px;border:0;border-radius:10px;background:var(--snow);color:var(--ink);font-weight:800;font-size:17px;cursor:pointer;min-height:48px}
+.dl{width:100%;margin-top:10px;padding:13px;border:1px solid #fff;border-radius:10px;background:transparent;color:#fff;font-weight:600;cursor:pointer;min-height:48px}
+button:disabled{opacity:.4;cursor:default}
+#status{margin-top:14px;font-size:14px;color:var(--muted);min-height:2.8em}
+.slots{display:grid;gap:8px;margin-top:4px}
+.slot{display:grid;grid-template-columns:22px 1fr;gap:10px;align-items:center;font-size:15px}
+.sw{width:22px;height:22px;border-radius:5px;border:1px solid #ffffff55}
+.warn{color:#ffd29a;font-size:14px;margin-top:8px}
+main{position:relative;display:grid;grid-template-rows:1fr auto}
+.stage{position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.poster{position:absolute;inset:0;display:grid;place-items:center;padding:32px}
+.poster img{max-width:100%;max-height:100%;object-fit:contain}
+.foot{display:flex;flex-wrap:wrap;gap:6px 24px;justify-content:space-between;padding:12px 24px;font-size:14px;color:#3d5568;border-top:1px solid #c9d6df;background:var(--sky)}
+.foot strong{color:var(--ink)}
+.foot a{color:inherit}
+@media(max-width:860px){body{grid-template-columns:1fr;overflow:auto;height:auto}main{order:1;height:58vh}aside{order:2}h1{font-size:36px}}
+:focus-visible{outline:3px solid #8fc3ff;outline-offset:2px}
 </style>
 </head>
 <body>
 <aside>
   <h1>Fall Line</h1>
-  <p class="sub">Turn any ski resort into a multicolour 3D print, with every run coloured by difficulty.</p>
+  <p class="lead">Turn any ski resort into a multicolour 3D print, with every run raised on the snow in its trail rating colour.</p>
 
-  <label for="q">Find a resort</label>
-  <div class="row"><input id="q" type="text" placeholder="e.g. Revelstoke" autocomplete="off"><button class="chip" id="find" style="flex:0 0 auto">Search</button></div>
+  <h2>Resort</h2>
+  <div class="find">
+    <input id="q" type="text" placeholder="Search a ski area, e.g. Revelstoke" autocomplete="off" aria-label="Search a ski area">
+    <button class="ghost" id="find">Search</button>
+  </div>
   <div class="results" id="results"></div>
-  <div class="presets" id="presets"></div>
-
-  <label>Area (south, west, north, east)</label>
-  <div class="row"><input id="bs" type="number" step="0.001"><input id="bw" type="number" step="0.001"></div>
-  <div class="row" style="margin-top:6px"><input id="bn" type="number" step="0.001"><input id="be" type="number" step="0.001"></div>
-
-  <label for="title">Label</label>
+  <div class="presets">Try a saved demo: <span id="presets"></span></div>
+  <label for="title">Name on the print</label>
   <input id="title" type="text" value="REVELSTOKE">
+  <details>
+    <summary>Edit the map area by hand</summary>
+    <label>South and west edges</label>
+    <div class="row"><input id="bs" type="number" step="0.001" aria-label="South"><input id="bw" type="number" step="0.001" aria-label="West"></div>
+    <label>North and east edges</label>
+    <div class="row"><input id="bn" type="number" step="0.001" aria-label="North"><input id="be" type="number" step="0.001" aria-label="East"></div>
+  </details>
 
+  <h2>Trail ratings</h2>
+  <div class="seg" id="scheme" role="group" aria-label="Trail ratings">
+    <button data-v="na" aria-pressed="true">North America</button><button data-v="eu" aria-pressed="false">Europe</button>
+  </div>
+  <div class="lbl">Lifts</div>
+  <div class="seg" id="liftc" role="group" aria-label="Lift colour">
+    <button data-v="red" aria-pressed="true">Red</button><button data-v="black" aria-pressed="false">Black</button><button data-v="none" aria-pressed="false">Hidden</button>
+  </div>
+
+  <h2>Print</h2>
+  <div class="lbl">Viewed from</div>
+  <div class="seg" id="front" role="group" aria-label="Viewed from">
+    <button data-v="W" aria-pressed="true">West</button><button data-v="S" aria-pressed="false">South</button><button data-v="E" aria-pressed="false">East</button><button data-v="N" aria-pressed="false">North</button>
+  </div>
   <div class="row">
-    <div><label for="width">Width (mm)</label><input id="width" type="number" min="80" max="250" value="140"></div>
-    <div><label for="front">Viewed from</label><select id="front"><option value="W">West</option><option value="S">South</option><option value="E">East</option><option value="N">North</option></select></div>
+    <div><label for="width">Width in mm</label><input id="width" type="number" min="80" max="250" value="140"></div>
+    <div><label for="exag">Height boost <span id="exagv">1.3×</span></label><input id="exag" type="range" min="1" max="2.2" step="0.1" value="1.3"></div>
   </div>
-  <label for="exag">Height boost <span id="exagv">1.3×</span></label>
-  <input id="exag" type="range" min="1" max="2.2" step="0.1" value="1.3">
-  <label class="check"><input type="checkbox" id="lifts" checked> Show lifts</label>
-  <label class="check"><input type="checkbox" id="legend" checked> Add legend</label>
-
-  <button class="btn" id="build">Build model</button>
-  <button class="btn alt" id="dl" disabled>Download 3MF</button>
-  <div id="status">Pick a resort, then build.</div>
-
-  <div class="legend">
-    <span class="sw" style="background:#F2F1EC"></span><span>AMS slot 1: white (snow)</span>
-    <span class="sw" style="background:var(--green)"></span><span>Slot 2: green (easy)</span>
-    <span class="sw" style="background:var(--accent)"></span><span>Slot 3: blue (intermediate)</span>
-    <span class="sw" style="background:var(--black)"></span><span>Slot 4: black (advanced, lifts, label)</span>
+  <div class="lbl">Legend on the front strip</div>
+  <div class="seg" id="legend" role="group" aria-label="Legend">
+    <button data-v="on" aria-pressed="true">Show</button><button data-v="off" aria-pressed="false">Hide</button>
   </div>
+
+  <button class="go" id="build">Build model</button>
+  <button class="dl" id="dl" disabled>Download 3MF</button>
+  <div id="status" role="status">Pick a resort, then build the model.</div>
+
+  <h2>Filament</h2>
+  <div class="slots" id="slots"></div>
+  <div class="warn" id="warn" hidden></div>
 </aside>
 <main>
-  <canvas id="view"></canvas>
-  <div class="stats" id="stats" hidden></div>
-  <div class="attr">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, elevation from Terrarium tiles on AWS Open Data</div>
+  <div class="stage">
+    <div class="poster" id="poster"><img src="assets/revelstoke.jpg" alt="Revelstoke printed in white with green, blue and black runs and red dashed lifts"></div>
+    <canvas id="view" hidden></canvas>
+  </div>
+  <div class="foot">
+    <span id="stats"><strong>Revelstoke</strong>, viewed from the west at 140 × 175 × 60 mm</span>
+    <span>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, elevation from Terrarium tiles on AWS Open Data</span>
+  </div>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -92,46 +129,65 @@ import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import * as C from "./core.js";
 {
 const $ = id => document.getElementById(id);
+const status = t => $("status").textContent = t;
 const PRESETS = [
   ["Revelstoke", [50.936, -118.170, 50.994, -118.064], "REVELSTOKE", "W", "presets/revelstoke.json"],
 ];
 const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
 const TILE = (z, x, y) => `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${z}/${x}/${y}.png`;
-const status = t => $("status").textContent = t;
+
+// segmented controls
+const segVal = id => $(id).querySelector("[aria-pressed=true]").dataset.v;
+const setSeg = (id, v) => $(id).querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
+for (const id of ["scheme", "liftc", "front", "legend"]) $(id).addEventListener("click", e => { if (e.target.dataset.v) { setSeg(id, e.target.dataset.v); showSlots(); } });
+
 const setBox = b => { $("bs").value = b[0]; $("bw").value = b[1]; $("bn").value = b[2]; $("be").value = b[3]; };
 const getBox = () => ({ s: +$("bs").value, w: +$("bw").value, n: +$("bn").value, e: +$("be").value });
-$("presets").innerHTML = PRESETS.map((p, i) => `<button class="chip" data-i="${i}">${p[0]}</button>`).join("");
-let preset = null; // bundled runs for a preset, so the demo works even when map servers are busy
-const usePreset = i => { const p = PRESETS[i]; setBox(p[1]); $("title").value = p[2]; $("front").value = p[3]; preset = { box: p[1].join(), file: p[4] }; };
-$("presets").addEventListener("click", e => { if (PRESETS[e.target.dataset.i]) usePreset(e.target.dataset.i); });
+let preset = null; // saved runs for a demo resort, so it works when the map servers are busy
+const usePreset = i => { const p = PRESETS[i]; setBox(p[1]); $("title").value = p[2]; setSeg("front", p[3]); preset = { box: p[1].join(), file: p[4], name: p[0] }; };
+$("presets").innerHTML = PRESETS.map((p, i) => `<button data-i="${i}">${p[0]}</button>`).join(", ");
+$("presets").addEventListener("click", e => { if (PRESETS[e.target.dataset.i]) { usePreset(e.target.dataset.i); status(`${PRESETS[e.target.dataset.i][0]} is loaded, so you can build the model now.`); } });
 usePreset(0);
 $("exag").addEventListener("input", () => $("exagv").textContent = (+$("exag").value).toFixed(1) + "×");
 
+// filament list for the chosen ratings and lift colour (updated from the model after a build)
+function showSlots(used) {
+  const S = C.SCHEMES[segVal("scheme")], lift = segVal("liftc");
+  if (!used) {
+    const keys = new Set(["snow", ...Object.keys(S.uses)]); if (lift !== "none") keys.add(lift); keys.add("black");
+    if (segVal("scheme") === "eu") keys.delete("green");
+    used = C.PARTS.filter(p => keys.has(p.key)).map((p, n) => ({ ...p, slot: n + 1 }));
+  }
+  const what = k => [k === "snow" ? "snow" : S.uses[k], k === lift ? "lifts" : "", k === "black" ? "name and legend" : ""].filter(Boolean).join(", ");
+  $("slots").innerHTML = used.map(p => `<div class="slot"><span class="sw" style="background:${p.colour}"></span><span>Slot ${p.slot}: ${p.label.toLowerCase()} for ${what(p.key)}</span></div>`).join("");
+  const w = $("warn"); w.hidden = used.length <= 4;
+  w.textContent = `This model uses ${used.length} colours and one AMS holds 4, so you can set lifts to black, add a second AMS or swap filament by hand.`;
+}
+showSlots();
+
 async function overpass(q) {
   for (const url of OVERPASS) {
-    try {
-      const r = await fetch(url, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-      if (r.ok) return r.json();
-    } catch (err) { /* try the next server */ }
+    try { const r = await fetch(url, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } }); if (r.ok) return r.json(); }
+    catch (err) { /* try the next server */ }
   }
   throw new Error("The OpenStreetMap servers didn't answer, so please try again in a minute.");
 }
 $("find").addEventListener("click", async () => {
   const name = $("q").value.trim(); if (!name) return;
-  status("Searching OpenStreetMap…"); $("results").innerHTML = "";
+  status("Searching OpenStreetMap for ski areas…"); $("results").innerHTML = "";
   try {
-    const j = await overpass(C.resortSearchQuery(name));
-    const hits = (j.elements || []).filter(e => e.bounds);
-    if (!hits.length) { status("No mapped ski area found with that name."); return; }
-    hits.slice(0, 6).forEach(h => {
-      const b = h.bounds, pad = 0.15, dl = (b.maxlat - b.minlat) * pad, dn = (b.maxlon - b.minlon) * pad;
+    const hits = ((await overpass(C.resortSearchQuery(name))).elements || []).filter(e => e.bounds);
+    if (!hits.length) return status("No mapped ski area has that name, so try a shorter spelling.");
+    for (const h of hits.slice(0, 6)) {
+      const b = h.bounds, dl = (b.maxlat - b.minlat) * .15, dn = (b.maxlon - b.minlon) * .15;
       const btn = document.createElement("button"); btn.textContent = h.tags.name;
-      btn.onclick = () => { setBox([b.minlat - dl, b.minlon - dn, b.maxlat + dl, b.maxlon + dn].map(v => +v.toFixed(4))); $("title").value = h.tags.name.toUpperCase(); $("results").innerHTML = ""; status("The area is set, so you can build the model now."); };
+      btn.onclick = () => { setBox([b.minlat - dl, b.minlon - dn, b.maxlat + dl, b.maxlon + dn].map(v => +v.toFixed(4))); $("title").value = h.tags.name.toUpperCase(); $("results").innerHTML = ""; preset = null; status("The area is set, so you can build the model now."); };
       $("results").append(btn);
-    });
+    }
     status(`Found ${hits.length} ski areas with that name, so pick the one you want.`);
   } catch (err) { status(err.message); }
 });
+$("q").addEventListener("keydown", e => { if (e.key === "Enter") $("find").click(); });
 
 async function loadMosaic(b) {
   const z = C.pickZoom(b), t = C.tilesFor(b, z), W = (t.tx1 - t.tx0 + 1) * 256, H = (t.ty1 - t.ty0 + 1) * 256;
@@ -145,20 +201,20 @@ async function loadMosaic(b) {
     cx.drawImage(img, 0, 0); const h = C.terrariumDecode(cx.getImageData(0, 0, 256, 256).data);
     const ox = (tx - t.tx0) * 256, oy = (ty - t.ty0) * 256;
     for (let y = 0; y < 256; y++) data.set(h.subarray(y * 256, y * 256 + 256), (oy + y) * W + ox);
-    status(`Elevation ${++done} of ${total} tiles…`);
+    status(`Loading elevation, ${++done} of ${total} tiles done…`);
   })());
   await Promise.all(jobs);
   return { data, W, H, tx0: t.tx0, ty0: t.ty0, z };
 }
 
 let font = null;
-async function textMesh(F, title, sub) {
+async function textMesh(F, title, sub, legendW) {
   if (!font) font = await new FontLoader().loadAsync("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json");
-  const out = { p: [], i: [] }, P = F.P, add = (txt, size, x, y) => {
+  const out = { p: [], i: [] }, P = F.P;
+  const add = (txt, size, x, y) => {
     if (!txt) return;
     let g = new TextGeometry(txt, { font, size, height: 0.62, curveSegments: 6, bevelEnabled: false });
-    g.computeBoundingBox(); const bb = g.boundingBox;
-    const maxW = P.widthMM - 62 - x; const k = Math.min(1, maxW / (bb.max.x - bb.min.x));
+    g.computeBoundingBox(); const bb = g.boundingBox, k = Math.min(1, (P.widthMM - legendW - 10 - x) / (bb.max.x - bb.min.x));
     g.scale(k, k, 1); g.computeBoundingBox();
     g.translate(x - g.boundingBox.min.x, y - (g.boundingBox.min.y + g.boundingBox.max.y) / 2, P.plinthH - 0.02);
     g.deleteAttribute("normal"); g.deleteAttribute("uv"); g = mergeVertices(g, 1e-4);
@@ -169,27 +225,25 @@ async function textMesh(F, title, sub) {
   return out;
 }
 
-// ---------- viewer ----------
+// viewer
 const canvas = $("view");
 let renderer = null, scene, camera, controls, group;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  scene = new THREE.Scene(); scene.background = new THREE.Color("#dfe6ec");
+  scene = new THREE.Scene(); scene.background = new THREE.Color("#dfe8ee");
   camera = new THREE.PerspectiveCamera(35, 1, 1, 5000); camera.up.set(0, 0, 1);
   controls = new OrbitControls(camera, canvas); controls.enableDamping = true;
-  scene.add(new THREE.HemisphereLight("#ffffff", "#8899aa", 1.1));
-  const sun = new THREE.DirectionalLight("#ffffff", 2.0); sun.position.set(-150, -60, 160); scene.add(sun);
+  scene.add(new THREE.HemisphereLight("#ffffff", "#7d8fa0", 1.0));
+  const sun = new THREE.DirectionalLight("#ffffff", 2.2); sun.position.set(-150, -60, 160); scene.add(sun);
   group = new THREE.Group(); scene.add(group);
-  const resize = () => { const r = canvas.parentElement.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); };
-  addEventListener("resize", resize); resize();
+  const resize = () => { const r = canvas.parentElement.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / Math.max(r.height, 1); camera.updateProjectionMatrix(); };
+  addEventListener("resize", resize); new ResizeObserver(resize).observe(canvas.parentElement); resize();
   (function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
-} catch (err) {
-  renderer = null;
-  status("This browser can't show 3D, but you can still build the model and download the 3MF.");
-}
+} catch (err) { renderer = null; }
 function show(parts, F) {
   if (!renderer) return;
+  $("poster").hidden = true; canvas.hidden = false; dispatchEvent(new Event("resize"));
   group.clear();
   for (const p of C.PARTS) {
     const m = parts[p.key]; if (!m || !m.i.length) continue;
@@ -202,37 +256,40 @@ function show(parts, F) {
 
 let last = null;
 $("build").addEventListener("click", async () => {
-  const b = getBox(); if (!(b.n > b.s && b.e > b.w)) return status("Check the area numbers.");
-  if ((b.n - b.s) * (b.e - b.w) > 0.06) return status("That area is too big. Keep it under about 25 km across.");
+  const b = getBox(); if (!(b.n > b.s && b.e > b.w)) return status("The map area edges don't line up, so please check them.");
+  if ((b.n - b.s) * (b.e - b.w) > 0.06) return status("That area is too big, so keep it under about 25 km across.");
   $("build").disabled = true; $("dl").disabled = true;
   try {
     let feats;
-    const box = [b.s, b.w, b.n, b.e].join();
-    if (preset && preset.box === box) { status("Loading the saved Revelstoke runs and lifts…"); feats = await (await fetch(preset.file)).json(); }
+    if (preset && preset.box === [b.s, b.w, b.n, b.e].join()) { status(`Loading the saved ${preset.name} runs and lifts…`); feats = await (await fetch(preset.file)).json(); }
     else { status("Loading runs and lifts from OpenStreetMap…"); feats = C.parseOverpass(await overpass(C.overpassQuery(b))); }
-    status(`Found ${feats.runs.length} runs and ${feats.lifts.length} lifts. Loading elevation…`);
+    status(`Found ${feats.runs.length} runs and ${feats.lifts.length} lifts, and now loading elevation…`);
     const mos = await loadMosaic(b), samp = C.mosaicSampler(mos), k = 111320 * Math.cos((b.s + b.n) / 2 * Math.PI / 180);
-    const P = { ...C.DEFAULTS, widthMM: +$("width").value, exag: +$("exag").value, front: $("front").value };
-    status("Building the model…"); await new Promise(r => setTimeout(r, 20));
+    const P = { ...C.DEFAULTS, widthMM: +$("width").value, exag: +$("exag").value, front: segVal("front") };
+    status("Building the model now…"); await new Promise(r => setTimeout(r, 20));
     const F = C.makeFrame(b, (x, y) => samp(b.w + x / k, b.s + y / 110540), P);
     const la = (b.s + b.n) / 2, lo = (b.w + b.e) / 2;
     const coord = `${Math.abs(la).toFixed(2)}°${la >= 0 ? "N" : "S"} ${Math.abs(lo).toFixed(2)}°${lo >= 0 ? "E" : "W"}`;
-    const tm = await textMesh(F, $("title").value.trim(), `${coord}, © OpenStreetMap contributors`);
-    const parts = C.buildModel(F, feats, { lifts: $("lifts").checked, legend: $("legend").checked, textMesh: tm });
-    show(parts, F); last = { parts, name: $("title").value.trim() || "Fall Line model" };
-    $("stats").hidden = false;
-    $("stats").textContent = `${P.widthMM} × ${(F.y0 + F.depth).toFixed(0)} × ${Math.max(...F.Z).toFixed(0)} mm, ${feats.runs.length} runs and ${feats.lifts.length} lifts`;
-    status("Your model is ready, so drag to turn it and download the 3MF when you like it."); $("dl").disabled = false;
+    const scheme = segVal("scheme"), legend = segVal("legend") === "on";
+    const tm = await textMesh(F, $("title").value.trim(), `${coord}, © OpenStreetMap contributors`, legend ? 62 : 0);
+    const parts = C.buildModel(F, feats, { scheme, liftColour: segVal("liftc"), legend, textMesh: tm });
+    show(parts, F); showSlots(C.slotsFor(parts));
+    last = { parts, name: $("title").value.trim() || "Fall Line model" };
+    const side = { W: "west", S: "south", E: "east", N: "north" }[P.front];
+    $("stats").innerHTML = ""; const s = document.createElement("strong"); s.textContent = last.name; $("stats").append(s,
+      ` viewed from the ${side} at ${P.widthMM} × ${(F.y0 + F.depth).toFixed(0)} × ${Math.max(...F.Z).toFixed(0)} mm, with ${feats.runs.length} runs and ${feats.lifts.length} lifts`);
+    status(renderer ? "Your model is ready, so drag to turn it and download the 3MF when you like it." : "Your model is ready to download, although this browser can't show it in 3D.");
+    $("dl").disabled = false;
   } catch (err) { status(err.message || String(err)); }
   $("build").disabled = false;
 });
 $("dl").addEventListener("click", async () => {
-  if (!last) return; status("Packing 3MF…");
+  if (!last) return; status("Packing the 3MF file…");
   const zip = new JSZip(), files = C.model3mfXml(last.parts, last.name);
   for (const [k, v] of Object.entries(files)) zip.file(k, v);
   const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = last.name.replace(/[^\w]+/g, "_").toLowerCase() + ".3mf"; a.click();
-  status("The 3MF is downloaded, so open it in Bambu Studio with white, green, blue and black in AMS slots 1 to 4.");
+  status("The 3MF is downloaded, so open it in Bambu Studio and load the filament slots listed below.");
 });
 }
 </script>
