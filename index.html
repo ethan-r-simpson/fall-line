@@ -93,22 +93,28 @@ import * as C from "./core.js";
 {
 const $ = id => document.getElementById(id);
 const PRESETS = [
-  ["Revelstoke", [50.936, -118.170, 50.994, -118.064], "REVELSTOKE", "W"],
+  ["Revelstoke", [50.936, -118.170, 50.994, -118.064], "REVELSTOKE", "W", "presets/revelstoke.json"],
 ];
-const OVERPASS = "https://overpass-api.de/api/interpreter";
+const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
 const TILE = (z, x, y) => `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${z}/${x}/${y}.png`;
 const status = t => $("status").textContent = t;
 const setBox = b => { $("bs").value = b[0]; $("bw").value = b[1]; $("bn").value = b[2]; $("be").value = b[3]; };
 const getBox = () => ({ s: +$("bs").value, w: +$("bw").value, n: +$("bn").value, e: +$("be").value });
 $("presets").innerHTML = PRESETS.map((p, i) => `<button class="chip" data-i="${i}">${p[0]}</button>`).join("");
-$("presets").addEventListener("click", e => { const p = PRESETS[e.target.dataset.i]; if (!p) return; setBox(p[1]); $("title").value = p[2]; $("front").value = p[3]; });
-setBox(PRESETS[0][1]);
+let preset = null; // bundled runs for a preset, so the demo works even when map servers are busy
+const usePreset = i => { const p = PRESETS[i]; setBox(p[1]); $("title").value = p[2]; $("front").value = p[3]; preset = { box: p[1].join(), file: p[4] }; };
+$("presets").addEventListener("click", e => { if (PRESETS[e.target.dataset.i]) usePreset(e.target.dataset.i); });
+usePreset(0);
 $("exag").addEventListener("input", () => $("exagv").textContent = (+$("exag").value).toFixed(1) + "×");
 
 async function overpass(q) {
-  const r = await fetch(OVERPASS, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-  if (!r.ok) throw new Error("OpenStreetMap server said " + r.status + ". Try again in a minute.");
-  return r.json();
+  for (const url of OVERPASS) {
+    try {
+      const r = await fetch(url, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+      if (r.ok) return r.json();
+    } catch (err) { /* try the next server */ }
+  }
+  throw new Error("The OpenStreetMap servers didn't answer, so please try again in a minute.");
 }
 $("find").addEventListener("click", async () => {
   const name = $("q").value.trim(); if (!name) return;
@@ -132,7 +138,9 @@ async function loadMosaic(b) {
   const data = new Float32Array(W * H), cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d", { willReadFrequently: true });
   const jobs = []; let done = 0; const total = (t.tx1 - t.tx0 + 1) * (t.ty1 - t.ty0 + 1);
   for (let ty = t.ty0; ty <= t.ty1; ty++) for (let tx = t.tx0; tx <= t.tx1; tx++) jobs.push((async () => {
-    const r = await fetch(TILE(z, tx, ty)); if (!r.ok) throw new Error("Elevation tile failed: " + r.status);
+    let r;
+    try { r = await fetch(TILE(z, tx, ty)); } catch (err) { throw new Error("The elevation server didn't answer, so please try again in a minute."); }
+    if (!r.ok) throw new Error("The elevation server returned an error " + r.status + ", so please try again later.");
     const img = await createImageBitmap(await r.blob());
     cx.drawImage(img, 0, 0); const h = C.terrariumDecode(cx.getImageData(0, 0, 256, 256).data);
     const ox = (tx - t.tx0) * 256, oy = (ty - t.ty0) * 256;
@@ -198,8 +206,10 @@ $("build").addEventListener("click", async () => {
   if ((b.n - b.s) * (b.e - b.w) > 0.06) return status("That area is too big. Keep it under about 25 km across.");
   $("build").disabled = true; $("dl").disabled = true;
   try {
-    status("Loading runs and lifts from OpenStreetMap…");
-    const feats = C.parseOverpass(await overpass(C.overpassQuery(b)));
+    let feats;
+    const box = [b.s, b.w, b.n, b.e].join();
+    if (preset && preset.box === box) { status("Loading the saved Revelstoke runs and lifts…"); feats = await (await fetch(preset.file)).json(); }
+    else { status("Loading runs and lifts from OpenStreetMap…"); feats = C.parseOverpass(await overpass(C.overpassQuery(b))); }
     status(`Found ${feats.runs.length} runs and ${feats.lifts.length} lifts. Loading elevation…`);
     const mos = await loadMosaic(b), samp = C.mosaicSampler(mos), k = 111320 * Math.cos((b.s + b.n) / 2 * Math.PI / 180);
     const P = { ...C.DEFAULTS, widthMM: +$("width").value, exag: +$("exag").value, front: $("front").value };
