@@ -247,7 +247,7 @@ function pickArea(name, b, where) {
   status(`${name} is selected, so you can build it now.`);
 }
 function showHits(hits) {
-  $("results").innerHTML = "";
+  $("results").innerHTML = ""; $("picked").hidden = hits.length > 0;
   for (const h of hits) {
     const btn = document.createElement("button"); btn.type = "button";
     const t = document.createElement("strong"); t.textContent = h.name;
