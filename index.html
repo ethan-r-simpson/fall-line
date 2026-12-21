@@ -160,8 +160,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { FontLoader } from "three/addons/loaders/FontLoader.js";
 import { TextGeometry } from "three/addons/geometries/TextGeometry.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import * as C from "./core.js";
-import { lidarSampler } from "./elev.js";
+import * as C from "./core.js?v=10";
+import { lidarSampler } from "./elev.js?v=10";
 {
 const $ = id => document.getElementById(id);
 const status = t => $("status").textContent = t;
@@ -210,6 +210,7 @@ async function overpass(q) {
 }
 // search the saved list of ski areas first, and ask OpenStreetMap only when the list has no match
 let AREAS = null;
+const country = cc => { try { return cc ? new Intl.DisplayNames(["en"], { type: "region" }).of(cc) : ""; } catch (err) { return cc; } };
 const fold = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 async function areaList() {
   if (!AREAS) { const j = await (await fetch("ski_areas.json")).json(); AREAS = j.areas.map(a => ({ a, k: fold(a.join(" ")), n: fold(a[0]) })); }
@@ -234,14 +235,14 @@ async function searchList(q) {
   return list.filter(r => words.every(w => r.k.includes(w)))
     .sort((x, y) => (y.n.startsWith(words[0]) - x.n.startsWith(words[0])) || (y.a[7] - x.a[7]))
     .slice(0, 8).map(({ a }) => ({ name: a[0], box: [a[3], a[4], a[5], a[6]],
-      label: `${a[0]}, ${[a[2], a[1]].filter(Boolean).join(", ")}, ${a[7]} runs` }));
+      label: `${a[0]}, ${[a[2], country(a[1])].filter(Boolean).join(", ")}, ${a[7]} runs` }));
 }
 $("find").addEventListener("click", async () => {
   const name = $("q").value.trim(); if (!name) return;
   status("Searching the ski area list…"); $("results").innerHTML = "";
   try {
     const hits = await searchList(name);
-    if (hits.length) { showHits(hits); return status(`Found ${hits.length} ski areas, so pick the one you want.`); }
+    if (hits.length) { showHits(hits); return status(hits.length === 1 ? "Found one ski area, so pick it to set the map area." : `Found ${hits.length} ski areas, so pick the one you want.`); }
   } catch (err) { /* the list didn't load, so fall back to OpenStreetMap */ }
   status("Searching OpenStreetMap for ski areas…");
   try {
@@ -367,7 +368,7 @@ async function makeModel() {
   const unrated = feats.runs.filter(r => r.diff === "unrated").length;
   $("stats").innerHTML = ""; const st = document.createElement("strong"); st.textContent = last.name; $("stats").append(st,
     ` viewed from the ${side} at ${P.widthMM} × ${(F.y0 + F.depth).toFixed(0)} × ${Math.max(...F.Z).toFixed(0)} mm and ${F.exag.toFixed(1)}× height, with ${feats.runs.length} runs, ${feats.lifts.length} lifts and elevation from ${cache.elev.name}`);
-  $("elevcredit").textContent = cache.elev.credit;
+  $("elevcredit").textContent = cache.elev.credit || cache.elev.name;
   const note = unrated ? ` ${unrated} runs have no rating yet, so you can rate them with Fix runs on a map.` : "";
   status((renderer ? "Your model is ready, so drag to turn it and download the 3MF when you like it." : "Your model is ready to download, although this browser can't show it in 3D.") + note);
   $("dl").disabled = false; $("edit").disabled = false;
