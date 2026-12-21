@@ -160,8 +160,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { FontLoader } from "three/addons/loaders/FontLoader.js";
 import { TextGeometry } from "three/addons/geometries/TextGeometry.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import * as C from "./core.js?v=10";
-import { lidarSampler } from "./elev.js?v=10";
+import * as C from "./core.js?v=11";
+import { lidarSampler } from "./elev.js?v=11";
 {
 const $ = id => document.getElementById(id);
 const status = t => $("status").textContent = t;
@@ -203,7 +203,8 @@ showSlots();
 
 async function overpass(q) {
   for (const url of OVERPASS) {
-    try { const r = await fetch(url, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } }); if (r.ok) return r.json(); }
+    try { const r = await fetch(url, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+      if (r.ok) { const j = JSON.parse(await r.text()); if (!j.remark || (j.elements || []).length) return j; } }
     catch (err) { /* try the next server */ }
   }
   throw new Error("The OpenStreetMap servers didn't answer, so please try again in a minute.");
@@ -236,6 +237,21 @@ async function searchList(q) {
     .sort((x, y) => (y.n.startsWith(words[0]) - x.n.startsWith(words[0])) || (y.a[7] - x.a[7]))
     .slice(0, 8).map(({ a }) => ({ name: a[0], box: [a[3], a[4], a[5], a[6]],
       label: `${a[0]}, ${[a[2], country(a[1])].filter(Boolean).join(", ")}, ${a[7]} runs` }));
+}
+// last resort when every Overpass server is busy: read the area straight from the OpenStreetMap API
+// and shape it like an Overpass answer (ways and relations with their geometry)
+async function osmMap(b) {
+  if ((b.n - b.s) * (b.e - b.w) > 0.25) throw new Error("The OpenStreetMap servers are busy and this area is too big for the backup server, so please try again in a minute.");
+  const r = await fetch(`https://api.openstreetmap.org/api/0.6/map.json?bbox=${b.w},${b.s},${b.e},${b.n}`);
+  if (!r.ok) throw new Error("The OpenStreetMap servers didn't answer, so please try again in a minute.");
+  const els = (await r.json()).elements || [], nodes = new Map(), ways = new Map(), out = [];
+  for (const e of els) if (e.type === "node") nodes.set(e.id, { lat: e.lat, lon: e.lon });
+  for (const e of els) if (e.type === "way") ways.set(e.id, { ...e, geometry: (e.nodes || []).map(n => nodes.get(n)).filter(Boolean) });
+  const lift = t => t.aerialway && !/^(zip_line|goods|pylon|station)$/.test(t.aerialway);
+  for (const w of ways.values()) { const t = w.tags || {}; if (t["piste:type"] === "downhill" || lift(t)) out.push(w); }
+  for (const e of els) if (e.type === "relation" && (e.tags || {})["piste:type"] === "downhill")
+    out.push({ ...e, members: (e.members || []).filter(m => m.type === "way" && ways.has(m.ref)).map(m => ({ ...m, geometry: ways.get(m.ref).geometry })) });
+  return { elements: out };
 }
 $("find").addEventListener("click", async () => {
   const name = $("q").value.trim(); if (!name) return;
@@ -337,7 +353,8 @@ function withEdits(feats, key) {
 async function loadArea(b) {
   let feats;
   if (preset && preset.box === [b.s, b.w, b.n, b.e].join()) { status(`Loading the saved ${preset.name} runs and lifts…`); feats = await (await fetch(preset.file)).json(); }
-  else { status("Loading runs and lifts from OpenStreetMap…"); feats = C.parseOverpass(await overpass(C.overpassQuery(b))); }
+  else { status("Loading runs and lifts from OpenStreetMap…"); let j; try { j = await overpass(C.overpassQuery(b)); } catch (err) { status("Loading runs and lifts from the main OpenStreetMap server…"); j = await osmMap(b); }
+    feats = C.parseOverpass(j); }
   return feats;
 }
 async function loadElevation(box) {
