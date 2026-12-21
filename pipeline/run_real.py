@@ -9,7 +9,7 @@ runs = [(r["diff"], [dem.to_local(lon, lat, bb) for lon, lat in r["pts"]]) for r
 lifts = [[dem.to_local(lon, lat, bb) for lon, lat in l] for l in f["lifts"]]
 P = Params(); P.run_w = 1.0; P.lift_w = 0.6; P.width_mm = 140.0
 meshes, info = build.build(H, res, runs, lifts, P, front="W", title="REVELSTOKE",
-                           subtitle="50.95°N 118.15°W  ·  © OpenStreetMap contributors")
+                           subtitle="50.95°N 118.15°W, © OpenStreetMap contributors")
 print(info, {k: (len(m.faces), m.is_watertight, round(m.volume)) for k, m in meshes.items()})
 os.makedirs("out/real", exist_ok=True)
 for k, m in meshes.items(): m.export(f"out/real/{k}.stl")

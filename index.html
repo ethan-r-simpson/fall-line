@@ -78,7 +78,7 @@ canvas{display:block;width:100%;height:100%}
 <main>
   <canvas id="view"></canvas>
   <div class="stats" id="stats" hidden></div>
-  <div class="attr">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · Elevation: Terrarium tiles, AWS Open Data</div>
+  <div class="attr">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, elevation from Terrarium tiles on AWS Open Data</div>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -120,10 +120,10 @@ $("find").addEventListener("click", async () => {
     hits.slice(0, 6).forEach(h => {
       const b = h.bounds, pad = 0.15, dl = (b.maxlat - b.minlat) * pad, dn = (b.maxlon - b.minlon) * pad;
       const btn = document.createElement("button"); btn.textContent = h.tags.name;
-      btn.onclick = () => { setBox([b.minlat - dl, b.minlon - dn, b.maxlat + dl, b.maxlon + dn].map(v => +v.toFixed(4))); $("title").value = h.tags.name.toUpperCase(); $("results").innerHTML = ""; status("Area set. Build when ready."); };
+      btn.onclick = () => { setBox([b.minlat - dl, b.minlon - dn, b.maxlat + dl, b.maxlon + dn].map(v => +v.toFixed(4))); $("title").value = h.tags.name.toUpperCase(); $("results").innerHTML = ""; status("The area is set, so you can build the model now."); };
       $("results").append(btn);
     });
-    status(`Found ${hits.length}. Pick one.`);
+    status(`Found ${hits.length} ski areas with that name, so pick the one you want.`);
   } catch (err) { status(err.message); }
 });
 
@@ -197,13 +197,14 @@ $("build").addEventListener("click", async () => {
     const P = { ...C.DEFAULTS, widthMM: +$("width").value, exag: +$("exag").value, front: $("front").value };
     status("Building the model…"); await new Promise(r => setTimeout(r, 20));
     const F = C.makeFrame(b, (x, y) => samp(b.w + x / k, b.s + y / 110540), P);
-    const lat = ((b.s + b.n) / 2).toFixed(2), lon = (-(b.w + b.e) / 2).toFixed(2);
-    const tm = await textMesh(F, $("title").value.trim(), `${lat}°N ${lon}°W  ·  ${Math.round(F.minM)}–${Math.round(F.maxM)} m  ·  1:${F.scale.toLocaleString()}`);
+    const la = (b.s + b.n) / 2, lo = (b.w + b.e) / 2;
+    const coord = `${Math.abs(la).toFixed(2)}°${la >= 0 ? "N" : "S"} ${Math.abs(lo).toFixed(2)}°${lo >= 0 ? "E" : "W"}`;
+    const tm = await textMesh(F, $("title").value.trim(), `${coord}, © OpenStreetMap contributors`);
     const parts = C.buildModel(F, feats, { lifts: $("lifts").checked, legend: $("legend").checked, textMesh: tm });
     show(parts, F); last = { parts, name: $("title").value.trim() || "Fall Line model" };
     $("stats").hidden = false;
-    $("stats").textContent = `${P.widthMM} × ${(F.y0 + F.depth).toFixed(0)} × ${Math.max(...F.Z).toFixed(0)} mm · ${feats.runs.length} runs · ${feats.lifts.length} lifts`;
-    status("Ready. Drag to orbit, then download the 3MF."); $("dl").disabled = false;
+    $("stats").textContent = `${P.widthMM} × ${(F.y0 + F.depth).toFixed(0)} × ${Math.max(...F.Z).toFixed(0)} mm, ${feats.runs.length} runs and ${feats.lifts.length} lifts`;
+    status("Your model is ready, so drag to turn it and download the 3MF when you like it."); $("dl").disabled = false;
   } catch (err) { status(err.message || String(err)); }
   $("build").disabled = false;
 });
@@ -213,7 +214,7 @@ $("dl").addEventListener("click", async () => {
   for (const [k, v] of Object.entries(files)) zip.file(k, v);
   const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = last.name.replace(/[^\w]+/g, "_").toLowerCase() + ".3mf"; a.click();
-  status("3MF saved. Open it in Bambu Studio and load white, green, blue and black into AMS slots 1 to 4.");
+  status("The 3MF is downloaded, so open it in Bambu Studio with white, green, blue and black in AMS slots 1 to 4.");
 });
 }
 </script>
