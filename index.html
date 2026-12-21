@@ -58,6 +58,7 @@ main{position:relative;display:grid;grid-template-rows:1fr auto}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .poster{position:absolute;inset:0;display:grid;place-items:center;padding:32px}
 .poster img{width:100%;height:100%;object-fit:contain}
+.no3d{max-width:30ch;text-align:center;font-size:18px;color:var(--ink)}
 .foot{display:flex;flex-wrap:wrap;gap:6px 24px;justify-content:space-between;padding:12px 24px;font-size:14px;color:#3d5568;border-top:1px solid #c9d6df;background:var(--sky)}
 .foot strong{color:var(--ink)}
 .foot a{color:inherit}
@@ -352,7 +353,9 @@ try {
   (function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
 } catch (err) { renderer = null; }
 function show(parts, F) {
-  if (!renderer) return;
+  if (!renderer) { // no 3D here, so swap the Revelstoke picture for a plain note about this model
+    $("poster").innerHTML = ""; const n = document.createElement("p"); n.className = "no3d";
+    n.textContent = "This browser can't show the 3D preview, but your model is built and ready to download."; $("poster").append(n); return; }
   $("poster").hidden = true; canvas.hidden = false; dispatchEvent(new Event("resize"));
   group.clear();
   for (const p of C.PARTS) {
